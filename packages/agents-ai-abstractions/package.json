@@ -1,0 +1,39 @@
+{
+  "name": "@rogerbarreto/agents-ai-abstractions",
+  "version": "0.1.0",
+  "description": "Foundational agent, session, content, tool, and chat-client abstractions for Agent Framework on Node.js, bridged onto @ai-sdk/provider and @standard-schema/spec.",
+  "license": "MIT",
+  "author": {
+    "name": "Roger Barreto",
+    "url": "https://github.com/rogerbarreto"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rogerbarreto/agent-framework-node.git",
+    "directory": "packages/agents-ai-abstractions"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@ai-sdk/provider": "^4.0.43",
+    "@opentelemetry/api": "^1.10.0",
+    "@standard-schema/spec": "^1.1.0"
+  }
+}

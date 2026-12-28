@@ -1,0 +1,42 @@
+{
+  "name": "agent-framework-node-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TypeScript and Node.js implementation of Microsoft Agent Framework with .NET component parity.",
+  "license": "MIT",
+  "author": {
+    "name": "Roger Barreto",
+    "url": "https://github.com/rogerbarreto"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rogerbarreto/agent-framework-node.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "clean": "tsc --build --clean",
+    "typecheck": "tsc --build --pretty false",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run build && npm run lint && npm test"
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "^4.0.43",
+    "@biomejs/biome": "^2.6.11",
+    "@opentelemetry/api": "^1.10.0",
+    "@standard-schema/spec": "^1.1.0",
+    "@types/node": "^22.13.14",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "zod": "^4.6.7"
+  }
+}
