@@ -1,15 +1,33 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import type { ChatOptions } from "./chat-client.js";
-import type { AIContent, UsageDetails } from "./contents.js";
+import type { StandardSchemaV1 } from "@standard-schema/spec";
+import type {
+  ChatFinishReason,
+  ChatOptions,
+  ChatResponse,
+  ChatResponseFormat,
+  ChatResponseUpdate,
+} from "./chat-client.js";
+import { type AIContent, textContent, type UsageDetails } from "./contents.js";
 import { isInstanceOfToken, type JsonObject, type ServiceToken } from "./json.js";
 import {
   type ChatMessage,
   type ChatRole,
   getMessagesText,
+  getMessageText,
   normalizeChatMessages,
 } from "./messages.js";
 import type { AgentSession } from "./session.js";
+import {
+  normalizeStructuredOutputSpec,
+  parseFirstTopLevelJson,
+  resolveStructuredJsonSchema,
+  type StructuredOutputSpec,
+  unwrapResponseValue,
+  validateStructuredValue,
+  wrapNonObjectSchema,
+} from "./structured-output.js";
+import type { AnyStandardSchema } from "./tools.js";
 
 export class AIAgentMetadata {
   public readonly providerName?: string;
@@ -22,8 +40,24 @@ export class AIAgentMetadata {
 export interface AgentRunOptions {
   readonly session?: AgentSession;
   readonly chatOptions?: ChatOptions;
+  readonly responseFormat?: ChatResponseFormat;
+  readonly allowBackgroundResponses?: boolean;
+  readonly continuationToken?: string;
   readonly additionalProperties?: Record<string, unknown>;
   readonly signal?: AbortSignal;
+}
+
+export function cloneAgentRunOptions(options?: AgentRunOptions): AgentRunOptions {
+  if (!options) {
+    return {};
+  }
+  return {
+    ...options,
+    chatOptions: options.chatOptions ? { ...options.chatOptions } : undefined,
+    additionalProperties: options.additionalProperties
+      ? { ...options.additionalProperties }
+      : undefined,
+  };
 }
 
 export interface AgentRunContext {
@@ -38,6 +72,8 @@ export class AgentResponse {
   public readonly agentId?: string;
   public readonly responseId?: string;
   public readonly createdAt?: string;
+  public readonly finishReason?: ChatFinishReason;
+  public readonly continuationToken?: string;
   public readonly usage?: UsageDetails;
   public readonly rawRepresentation?: unknown;
   public readonly additionalProperties?: Record<string, unknown>;
@@ -47,6 +83,8 @@ export class AgentResponse {
     agentId?: string;
     responseId?: string;
     createdAt?: string;
+    finishReason?: ChatFinishReason;
+    continuationToken?: string;
     usage?: UsageDetails;
     rawRepresentation?: unknown;
     additionalProperties?: Record<string, unknown>;
@@ -55,6 +93,8 @@ export class AgentResponse {
     this.agentId = init.agentId;
     this.responseId = init.responseId;
     this.createdAt = init.createdAt;
+    this.finishReason = init.finishReason;
+    this.continuationToken = init.continuationToken;
     this.usage = init.usage;
     this.rawRepresentation = init.rawRepresentation;
     this.additionalProperties = init.additionalProperties;
@@ -62,6 +102,65 @@ export class AgentResponse {
 
   public get text(): string {
     return getMessagesText(this.messages);
+  }
+
+  public toAgentResponseUpdates(): AgentResponseUpdate[] {
+    const updates: AgentResponseUpdate[] = [];
+    for (const msg of this.messages) {
+      updates.push({
+        role: msg.role,
+        contents: msg.contents,
+        text: getMessageText(msg),
+        authorName: msg.authorName,
+        agentId: this.agentId,
+        responseId: this.responseId,
+        messageId: msg.messageId,
+        createdAt: msg.createdAt ?? this.createdAt,
+        finishReason: this.finishReason,
+        continuationToken: this.continuationToken,
+      });
+    }
+    if (this.usage) {
+      updates.push({
+        role: "assistant",
+        contents: [{ kind: "usage", details: this.usage }],
+        text: "",
+        agentId: this.agentId,
+        responseId: this.responseId,
+        finishReason: this.finishReason,
+        continuationToken: this.continuationToken,
+      });
+    }
+    return updates;
+  }
+
+  public toString(): string {
+    return this.text;
+  }
+}
+
+/**
+ * Strongly-typed structured response returned by `AIAgent.runStructured`,
+ * matching `.NET` `AgentResponse<T>` including `isWrappedInObject` unwrapping.
+ */
+export class StructuredAgentResponse<T> extends AgentResponse {
+  public readonly result: T;
+  public readonly isWrappedInObject: boolean;
+
+  public constructor(response: AgentResponse, result: T, isWrappedInObject = false) {
+    super({
+      messages: response.messages,
+      agentId: response.agentId,
+      responseId: response.responseId,
+      createdAt: response.createdAt,
+      finishReason: response.finishReason,
+      continuationToken: response.continuationToken,
+      usage: response.usage,
+      rawRepresentation: response.rawRepresentation,
+      additionalProperties: response.additionalProperties,
+    });
+    this.result = result;
+    this.isWrappedInObject = isWrappedInObject;
   }
 }
 
@@ -74,8 +173,121 @@ export interface AgentResponseUpdate {
   readonly responseId?: string;
   readonly messageId?: string;
   readonly createdAt?: string;
+  readonly finishReason?: ChatFinishReason;
+  readonly continuationToken?: string;
   readonly rawRepresentation?: unknown;
   readonly additionalProperties?: Record<string, unknown>;
+}
+
+export function asChatResponse(response: AgentResponse): ChatResponse {
+  return {
+    messages: response.messages,
+    responseId: response.responseId,
+    createdAt: response.createdAt,
+    finishReason: response.finishReason,
+    usage: response.usage,
+    rawRepresentation: response.rawRepresentation ?? response,
+    additionalProperties: response.additionalProperties,
+  };
+}
+
+export function asChatResponseUpdate(update: AgentResponseUpdate): ChatResponseUpdate {
+  return {
+    role: update.role,
+    contents: update.contents,
+    authorName: update.authorName,
+    responseId: update.responseId,
+    messageId: update.messageId,
+    createdAt: update.createdAt,
+    finishReason: update.finishReason,
+    rawRepresentation: update.rawRepresentation ?? update,
+    additionalProperties: update.additionalProperties,
+  };
+}
+
+export async function* asChatResponseUpdates(
+  updates: AsyncIterable<AgentResponseUpdate>,
+): AsyncIterable<ChatResponseUpdate> {
+  for await (const update of updates) {
+    yield asChatResponseUpdate(update);
+  }
+}
+
+function assembleUpdatesIntoResponse(updates: readonly AgentResponseUpdate[]): AgentResponse {
+  let text = "";
+  const nonTextContents: AIContent[] = [];
+  let role: ChatRole = "assistant";
+  let authorName: string | undefined;
+  let agentId: string | undefined;
+  let responseId: string | undefined;
+  let messageId: string | undefined;
+  let createdAt: string | undefined;
+  let finishReason: ChatFinishReason | undefined;
+  let continuationToken: string | undefined;
+  let usage: UsageDetails | undefined;
+
+  for (const update of updates) {
+    role = update.role ?? role;
+    authorName = update.authorName ?? authorName;
+    agentId = update.agentId ?? agentId;
+    responseId = update.responseId ?? responseId;
+    messageId = update.messageId ?? messageId;
+    createdAt = update.createdAt ?? createdAt;
+    finishReason = update.finishReason ?? finishReason;
+    continuationToken = update.continuationToken ?? continuationToken;
+
+    for (const content of update.contents) {
+      if (content.kind === "text") {
+        text += content.text;
+      } else if (content.kind === "usage") {
+        usage = content.details;
+      } else {
+        nonTextContents.push(content);
+      }
+    }
+  }
+
+  const contents: AIContent[] = [
+    ...(text.length > 0 ? [textContent(text)] : []),
+    ...nonTextContents,
+  ];
+
+  return new AgentResponse({
+    messages:
+      contents.length > 0
+        ? [
+            {
+              role,
+              contents,
+              authorName,
+              messageId,
+              createdAt,
+            },
+          ]
+        : [],
+    agentId,
+    responseId,
+    createdAt,
+    finishReason,
+    continuationToken,
+    usage,
+  });
+}
+
+export function toAgentResponse(updates: Iterable<AgentResponseUpdate>): AgentResponse {
+  return assembleUpdatesIntoResponse([...updates]);
+}
+
+export async function toAgentResponseAsync(
+  updates: AsyncIterable<AgentResponseUpdate>,
+  options?: { signal?: AbortSignal },
+): Promise<AgentResponse> {
+  const collected: AgentResponseUpdate[] = [];
+  for await (const update of updates) {
+    options?.signal?.throwIfAborted();
+    collected.push(update);
+  }
+  return assembleUpdatesIntoResponse(collected);
 }
 
 const currentRunContextStorage = new AsyncLocalStorage<AgentRunContext>();
@@ -167,6 +379,49 @@ export abstract class AIAgent {
     messages: readonly ChatMessage[],
     options?: AgentRunOptions,
   ): Promise<AgentResponse>;
+
+  /**
+   * Runs the agent and parses + validates its JSON output into `T`, automatically wrapping
+   * primitive, array, or enum JSON schemas inside `{ "data": ... }` just like `.NET` `AIAgent.RunAsync<T>`.
+   */
+  public async runStructured<TSchema extends AnyStandardSchema>(
+    messages: string | ChatMessage | readonly ChatMessage[],
+    schema: TSchema,
+    options?: AgentRunOptions,
+  ): Promise<StructuredAgentResponse<StandardSchemaV1.InferOutput<TSchema>>>;
+  public async runStructured<T>(
+    messages: string | ChatMessage | readonly ChatMessage[],
+    spec: StructuredOutputSpec<T>,
+    options?: AgentRunOptions,
+  ): Promise<StructuredAgentResponse<T>>;
+  public async runStructured<T>(
+    messages: string | ChatMessage | readonly ChatMessage[],
+    schemaOrSpec: AnyStandardSchema<unknown, T> | StructuredOutputSpec<T>,
+    options?: AgentRunOptions,
+  ): Promise<StructuredAgentResponse<T>> {
+    const spec = normalizeStructuredOutputSpec(schemaOrSpec);
+    const rawSchema = resolveStructuredJsonSchema(spec);
+    const { responseFormat, isWrappedInObject } = wrapNonObjectSchema({
+      schema: rawSchema,
+      schemaName: spec.schemaName,
+      schemaDescription: spec.schemaDescription,
+    });
+
+    const clonedOptions: AgentRunOptions = {
+      ...cloneAgentRunOptions(options),
+      responseFormat,
+      chatOptions: {
+        ...options?.chatOptions,
+        responseFormat,
+      },
+    };
+
+    const baseResponse = await this.run(messages, clonedOptions);
+    const parsedJson = parseFirstTopLevelJson(baseResponse.text);
+    const unwrapped = unwrapResponseValue(parsedJson, isWrappedInObject);
+    const validated = await validateStructuredValue<T>(unwrapped, spec);
+    return new StructuredAgentResponse<T>(baseResponse, validated, isWrappedInObject);
+  }
 
   public async *runStream(
     messages: string | ChatMessage | readonly ChatMessage[] = [],

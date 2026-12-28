@@ -25,16 +25,23 @@
     "typecheck": "tsc --build --pretty false",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "check": "npm run build && npm run lint && npm test"
+    "test": "vitest run --config vitest.config.ts",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "test:types": "vitest run --typecheck --typecheck.only --config vitest.types.config.ts",
+    "test:coverage": "vitest run --config vitest.config.ts --coverage",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:watch": "vitest --config vitest.config.ts",
+    "check": "npm run build && npm run lint && npm run test:types && npm run test:coverage && npm run test:integration"
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "^4.0.127",
+    "@ai-sdk/openai": "^4.0.143",
     "@ai-sdk/provider": "^4.0.43",
     "@biomejs/biome": "^2.6.11",
     "@opentelemetry/api": "^1.10.0",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "^22.13.14",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"

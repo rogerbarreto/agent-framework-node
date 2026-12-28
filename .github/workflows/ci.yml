@@ -37,5 +37,11 @@ jobs:
       - name: Run linter and formatter checks
         run: npm run lint
 
-      - name: Run unit tests
-        run: npm test
+      - name: Run compile-time TypeScript type tests
+        run: npm run test:types
+
+      - name: Run unit tests with coverage gates
+        run: npm run test:coverage
+
+      - name: Run integration and conformance tests
+        run: npm run test:integration

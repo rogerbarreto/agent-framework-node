@@ -416,12 +416,14 @@ export class LanguageModelChatClient implements ChatClient {
     let responseId: string | undefined;
     let modelId: string | undefined = this.model.modelId;
     let createdAt: string | undefined;
+    let streamCompleted = false;
     const callsById = new Map<string, FunctionCallContent>();
 
     try {
       while (true) {
         const { done, value: part } = await reader.read();
         if (done) {
+          streamCompleted = true;
           break;
         }
 
@@ -515,6 +517,11 @@ export class LanguageModelChatClient implements ChatClient {
         }
       }
     } finally {
+      if (!streamCompleted) {
+        // Cancel the upstream ReadableStream when a caller breaks early out of `for await`
+        // so underlying HTTP sockets and stream locks do not leak.
+        await reader.cancel().catch(() => {});
+      }
       reader.releaseLock();
     }
   }
@@ -534,4 +541,231 @@ export class LanguageModelChatClient implements ChatClient {
 
 export function fromLanguageModel(model: LanguageModelV4): LanguageModelChatClient {
   return new LanguageModelChatClient(model);
+}
+
+function fromLanguageModelPrompt(prompt: LanguageModelV4Prompt): {
+  instructions?: string;
+  messages: ChatMessage[];
+} {
+  const systemLines: string[] = [];
+  const messages: ChatMessage[] = [];
+
+  for (const item of prompt) {
+    if (item.role === "system") {
+      systemLines.push(item.content);
+      continue;
+    }
+    if (item.role === "user") {
+      const contents: AIContent[] = [];
+      for (const part of item.content) {
+        if (part.type === "text") {
+          contents.push(textContent(part.text));
+        }
+      }
+      messages.push({ role: "user", contents });
+      continue;
+    }
+    if (item.role === "assistant") {
+      const contents: AIContent[] = [];
+      for (const part of item.content) {
+        if (part.type === "text") {
+          contents.push(textContent(part.text));
+        } else if (part.type === "reasoning") {
+          contents.push({ kind: "reasoning", text: part.text });
+        } else if (part.type === "tool-call") {
+          const args =
+            typeof part.input === "object" && part.input !== null
+              ? (part.input as Record<string, unknown>)
+              : {};
+          contents.push(functionCallContent(part.toolCallId, part.toolName, args));
+        }
+      }
+      messages.push({ role: "assistant", contents });
+      continue;
+    }
+    if (item.role === "tool") {
+      const contents: AIContent[] = [];
+      for (const part of item.content) {
+        if (part.type === "tool-result") {
+          const val =
+            part.output.type === "text" || part.output.type === "error-text"
+              ? part.output.value
+              : part.output.type === "json" || part.output.type === "error-json"
+                ? part.output.value
+                : part.output;
+          contents.push(
+            functionResultContent(part.toolCallId, val, {
+              name: part.toolName,
+              isError: part.output.type === "error-text" || part.output.type === "error-json",
+            }),
+          );
+        }
+      }
+      messages.push({ role: "tool", contents });
+    }
+  }
+
+  return {
+    instructions: systemLines.length > 0 ? systemLines.join("\n") : undefined,
+    messages,
+  };
+}
+
+function mapToV4FinishReason(reason?: ChatFinishReason): LanguageModelV4FinishReason {
+  switch (reason) {
+    case "length":
+      return { unified: "length", raw: "length" };
+    case "toolCalls":
+      return { unified: "tool-calls", raw: "tool_calls" };
+    case "contentFilter":
+      return { unified: "content-filter", raw: "content_filter" };
+    case "error":
+      return { unified: "error", raw: "error" };
+    case "interrupted":
+      return { unified: "interrupted", raw: "interrupted" };
+    case "other":
+      return { unified: "other", raw: "other" };
+    default:
+      return { unified: "stop", raw: "stop" };
+  }
+}
+
+function mapToV4Usage(usage?: UsageDetails): LanguageModelV4Usage {
+  return {
+    inputTokens: {
+      total: usage?.inputTokenCount,
+      noCache: usage?.inputTokenCount,
+      cacheRead: usage?.cachedInputTokenCount,
+      cacheWrite: undefined,
+    },
+    outputTokens: {
+      total: usage?.outputTokenCount,
+      text: usage?.outputTokenCount,
+      reasoning: usage?.reasoningTokenCount,
+    },
+  };
+}
+
+/**
+ * Exposes any Agent Framework `ChatClient` as a standard `@ai-sdk/provider` `LanguageModelV4`
+ * so existing Vercel AI SDK UI / ecosystem consumers can call Agent Framework clients or agents directly.
+ */
+export function toLanguageModel(
+  client: ChatClient,
+  options?: { provider?: string; modelId?: string },
+): LanguageModelV4 {
+  const meta = client.getService(ChatClientMetadata);
+  const provider = options?.provider ?? meta?.providerName ?? "agent-framework";
+  const modelId = options?.modelId ?? meta?.defaultModelId ?? "agent-framework-model";
+
+  return {
+    specificationVersion: "v4",
+    provider,
+    modelId,
+    supportedUrls: {},
+    async doGenerate(callOptions) {
+      const { instructions, messages } = fromLanguageModelPrompt(callOptions.prompt);
+      const response = await client.getResponse(messages, {
+        signal: callOptions.abortSignal,
+        chatOptions: {
+          instructions,
+          maxOutputTokens: callOptions.maxOutputTokens,
+          temperature: callOptions.temperature,
+          topP: callOptions.topP,
+          topK: callOptions.topK,
+          frequencyPenalty: callOptions.frequencyPenalty,
+          presencePenalty: callOptions.presencePenalty,
+          seed: callOptions.seed,
+          stopSequences: callOptions.stopSequences,
+        },
+      });
+
+      const content: LanguageModelV4Content[] = [];
+      for (const msg of response.messages) {
+        for (const item of msg.contents) {
+          if (item.kind === "text") {
+            content.push({ type: "text", text: item.text });
+          } else if (item.kind === "reasoning") {
+            content.push({ type: "reasoning", text: item.text });
+          } else if (item.kind === "functionCall") {
+            content.push({
+              type: "tool-call",
+              toolCallId: item.callId,
+              toolName: item.name,
+              input: JSON.stringify(item.arguments),
+            });
+          }
+        }
+      }
+
+      return {
+        content,
+        finishReason: mapToV4FinishReason(response.finishReason),
+        usage: mapToV4Usage(response.usage),
+        warnings: [],
+      };
+    },
+    async doStream(callOptions) {
+      const { instructions, messages } = fromLanguageModelPrompt(callOptions.prompt);
+      const iterator = client
+        .getStreamingResponse(messages, {
+          signal: callOptions.abortSignal,
+          chatOptions: {
+            instructions,
+            maxOutputTokens: callOptions.maxOutputTokens,
+            temperature: callOptions.temperature,
+          },
+        })
+        [Symbol.asyncIterator]();
+
+      let textBlockOpen = false;
+      const textId = "text_0";
+      let lastFinish: ChatFinishReason | undefined;
+      let lastUsage: UsageDetails | undefined;
+
+      const stream = new ReadableStream({
+        async pull(controller) {
+          const next = await iterator.next();
+          if (next.done) {
+            if (textBlockOpen) {
+              controller.enqueue({ type: "text-end" as const, id: textId });
+              textBlockOpen = false;
+            }
+            controller.enqueue({
+              type: "finish" as const,
+              finishReason: mapToV4FinishReason(lastFinish),
+              usage: mapToV4Usage(lastUsage),
+            });
+            controller.close();
+            return;
+          }
+
+          const update = next.value;
+          if (update.finishReason) {
+            lastFinish = update.finishReason;
+          }
+          for (const item of update.contents) {
+            if (item.kind === "text") {
+              if (!textBlockOpen) {
+                controller.enqueue({ type: "text-start" as const, id: textId });
+                textBlockOpen = true;
+              }
+              controller.enqueue({
+                type: "text-delta" as const,
+                id: textId,
+                delta: item.text,
+              });
+            } else if (item.kind === "usage") {
+              lastUsage = item.details;
+            }
+          }
+        },
+        async cancel() {
+          await iterator.return?.();
+        },
+      });
+
+      return { stream };
+    },
+  };
 }

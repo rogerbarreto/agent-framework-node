@@ -164,7 +164,15 @@ export class ChatClientAgent extends AIAgent {
     );
   }
 
-  protected override async createSessionCore(): Promise<ChatClientAgentSession> {
+  public override createSession(options?: {
+    signal?: AbortSignal;
+  }): Promise<ChatClientAgentSession> {
+    return this.createSessionCore(options);
+  }
+
+  protected override async createSessionCore(_options?: {
+    signal?: AbortSignal;
+  }): Promise<ChatClientAgentSession> {
     return new ChatClientAgentSession();
   }
 
@@ -178,8 +186,16 @@ export class ChatClientAgent extends AIAgent {
     };
   }
 
+  public override deserializeSession(
+    serializedState: JsonObject,
+    options?: { signal?: AbortSignal },
+  ): Promise<ChatClientAgentSession> {
+    return this.deserializeSessionCore(serializedState, options);
+  }
+
   protected override async deserializeSessionCore(
     serializedState: JsonObject,
+    _options?: { signal?: AbortSignal },
   ): Promise<ChatClientAgentSession> {
     const conversationId =
       typeof serializedState.conversationId === "string"
@@ -243,12 +259,18 @@ export class ChatClientAgent extends AIAgent {
       }
     }
 
+    const effectiveResponseFormat =
+      options?.responseFormat ??
+      options?.chatOptions?.responseFormat ??
+      this.baseChatOptions?.responseFormat;
+
     const effectiveChatOptions: ChatOptions = {
       ...this.baseChatOptions,
       ...options?.chatOptions,
       conversationId,
       instructions: aiContext.instructions,
       tools: aiContext.tools,
+      ...(effectiveResponseFormat ? { responseFormat: effectiveResponseFormat } : {}),
     };
 
     return {
@@ -333,6 +355,7 @@ export class ChatClientAgent extends AIAgent {
         agentId: this.id,
         responseId: chatResponse.responseId,
         createdAt: chatResponse.createdAt,
+        finishReason: chatResponse.finishReason,
         usage: chatResponse.usage,
         rawRepresentation: chatResponse,
         additionalProperties: chatResponse.additionalProperties,

@@ -81,6 +81,13 @@ export function getAgentRequestMessageSourceType(
   return attribution?.sourceType ?? "external";
 }
 
+export function getAgentRequestMessageSourceId(message: ChatMessage): string | undefined {
+  const attribution = message.additionalProperties?.[AGENT_REQUEST_MESSAGE_SOURCE_KEY] as
+    | AgentRequestMessageSourceAttribution
+    | undefined;
+  return attribution?.sourceId;
+}
+
 /**
  * Returns a shallow copy of `message` stamped with source attribution.
  * Never mutates `message.additionalProperties` in place because the caller may reuse

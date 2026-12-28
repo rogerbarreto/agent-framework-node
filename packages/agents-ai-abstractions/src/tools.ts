@@ -16,8 +16,11 @@ export interface AIFunctionExecutionContext {
 export type AnyStandardSchema<TInput = unknown, TOutput = TInput> = StandardSchemaV1<
   TInput,
   TOutput
-> &
-  Partial<StandardJSONSchemaV1<TInput, TOutput>>;
+> & {
+  readonly "~standard": {
+    readonly jsonSchema?: StandardJSONSchemaV1.Converter;
+  };
+};
 
 export interface AIFunction<TInput = Record<string, unknown>, TOutput = unknown> extends AITool {
   readonly kind: "function";

@@ -6,6 +6,12 @@ import {
   type ChatMessage,
   DelegatingAIAgent,
 } from "@rogerbarreto/agents-ai-abstractions";
+import {
+  type AgentLogger,
+  LoggingAgent,
+  OpenTelemetryAgent,
+  type OpenTelemetryAgentOptions,
+} from "./telemetry-agents.js";
 
 export type AgentRunMiddleware = (
   messages: readonly ChatMessage[],
@@ -79,6 +85,14 @@ export class AIAgentBuilder {
     runStream?: AgentRunStreamingMiddleware;
   }): this {
     return this.use((inner) => new AnonymousDelegatingAIAgent(inner, handlers));
+  }
+
+  public useOpenTelemetry(options?: OpenTelemetryAgentOptions): this {
+    return this.use((inner) => new OpenTelemetryAgent(inner, options));
+  }
+
+  public useLogging(logger: AgentLogger): this {
+    return this.use((inner) => new LoggingAgent(inner, logger));
   }
 
   public build(): AIAgent {

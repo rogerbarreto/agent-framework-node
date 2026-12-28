@@ -1,5 +1,5 @@
 import type { AIAgent } from "./agent.js";
-import type { JsonValue } from "./json.js";
+import { isInstanceOfToken, type JsonValue, type ServiceToken } from "./json.js";
 import {
   type ChatMessage,
   getAgentRequestMessageSourceType,
@@ -71,6 +71,13 @@ export abstract class AIContextProvider {
     return [this.customStateKey ?? this.constructor.name];
   }
 
+  public getService<T>(serviceType: ServiceToken<T>, serviceKey?: unknown): T | undefined {
+    if (serviceKey === undefined && isInstanceOfToken(this, serviceType)) {
+      return this;
+    }
+    return undefined;
+  }
+
   public async invoking(context: AIContextInvokingContext): Promise<AIContext> {
     const inputContext = context.aiContext;
     const filteredContext: AIContextInvokingContext = {
@@ -136,6 +143,55 @@ export abstract class AIContextProvider {
   protected async storeAIContext(_context: AIContextInvokedContext): Promise<void> {}
 }
 
+export interface MessageAIContextInvokingContext {
+  readonly agent: AIAgent;
+  readonly session?: AgentSession;
+  readonly requestMessages: readonly ChatMessage[];
+  readonly signal?: AbortSignal;
+}
+
+/**
+ * Convenience `AIContextProvider` base class for providers that only inject additional
+ * `ChatMessage` items without modifying instructions or tools, matching `.NET` `MessageAIContextProvider`.
+ */
+export abstract class MessageAIContextProvider extends AIContextProvider {
+  protected constructor(options?: AIContextProviderOptions) {
+    super(options);
+  }
+
+  public async invokingMessages(
+    context: MessageAIContextInvokingContext,
+  ): Promise<readonly ChatMessage[]> {
+    const filteredContext: MessageAIContextInvokingContext = {
+      agent: context.agent,
+      session: context.session,
+      requestMessages: this.provideInputMessageFilter(context.requestMessages),
+      signal: context.signal,
+    };
+    const provided = await this.provideMessages(filteredContext);
+    const stamped = provided.map((m) =>
+      withAgentRequestMessageSource(m, "aiContextProvider", this.constructor.name),
+    );
+    return [...context.requestMessages, ...stamped];
+  }
+
+  protected override async provideAIContext(context: AIContextInvokingContext): Promise<AIContext> {
+    const messages = await this.provideMessages({
+      agent: context.agent,
+      session: context.session,
+      requestMessages: context.aiContext.messages ?? [],
+      signal: context.signal,
+    });
+    return { messages };
+  }
+
+  protected async provideMessages(
+    _context: MessageAIContextInvokingContext,
+  ): Promise<readonly ChatMessage[]> {
+    return [];
+  }
+}
+
 export interface ChatHistoryInvokingContext {
   readonly agent: AIAgent;
   readonly session?: AgentSession;
@@ -182,6 +238,13 @@ export abstract class ChatHistoryProvider {
     return [this.customStateKey ?? this.constructor.name];
   }
 
+  public getService<T>(serviceType: ServiceToken<T>, serviceKey?: unknown): T | undefined {
+    if (serviceKey === undefined && isInstanceOfToken(this, serviceType)) {
+      return this;
+    }
+    return undefined;
+  }
+
   public async invoking(context: ChatHistoryInvokingContext): Promise<readonly ChatMessage[]> {
     let history = await this.provideChatHistory(context);
     if (this.provideOutputMessageFilter) {
@@ -220,8 +283,20 @@ export abstract class ChatHistoryProvider {
   protected async storeChatHistory(_context: ChatHistoryInvokedContext): Promise<void> {}
 }
 
+export interface ChatReducer {
+  reduce(
+    messages: readonly ChatMessage[],
+    options?: { signal?: AbortSignal },
+  ): Promise<readonly ChatMessage[]> | readonly ChatMessage[];
+}
+
+export type ChatReducerTriggerEvent = "afterMessageAdded" | "beforeMessagesRetrieval";
+
 export interface InMemoryChatHistoryProviderOptions extends ChatHistoryProviderOptions {
   readonly maxMessages?: number;
+  readonly chatReducer?: ChatReducer;
+  readonly reducerTriggerEvent?: ChatReducerTriggerEvent;
+  readonly stateInitializer?: (session?: AgentSession) => ChatMessage[];
 }
 
 /**
@@ -229,41 +304,75 @@ export interface InMemoryChatHistoryProviderOptions extends ChatHistoryProviderO
  * so sessions remain serializable and isolated across concurrent conversations.
  */
 export class InMemoryChatHistoryProvider extends ChatHistoryProvider {
+  public readonly chatReducer?: ChatReducer;
+  public readonly reducerTriggerEvent: ChatReducerTriggerEvent;
+
   private readonly maxMessages?: number;
   private readonly storageKey: string;
+  private readonly stateInitializer?: (session?: AgentSession) => ChatMessage[];
 
   public constructor(options?: InMemoryChatHistoryProviderOptions) {
     super(options);
     this.maxMessages = options?.maxMessages;
+    this.chatReducer = options?.chatReducer;
+    this.reducerTriggerEvent = options?.reducerTriggerEvent ?? "afterMessageAdded";
+    this.stateInitializer = options?.stateInitializer;
     this.storageKey = this.stateKeys[0] ?? "InMemoryChatHistoryProvider";
+  }
+
+  public getMessages(session?: AgentSession): ChatMessage[] {
+    if (!session) {
+      return [];
+    }
+    const stored = session.stateBag.getValue(this.storageKey);
+    if (Array.isArray(stored)) {
+      return stored as unknown as ChatMessage[];
+    }
+    if (this.stateInitializer) {
+      const initialized = [...this.stateInitializer(session)];
+      session.stateBag.setValue(this.storageKey, initialized as unknown as JsonValue);
+      return initialized;
+    }
+    return [];
+  }
+
+  public setMessages(session: AgentSession | undefined, messages: readonly ChatMessage[]): void {
+    if (!session) {
+      return;
+    }
+    session.stateBag.setValue(this.storageKey, [...messages] as unknown as JsonValue);
   }
 
   protected override async provideChatHistory(
     context: ChatHistoryInvokingContext,
   ): Promise<readonly ChatMessage[]> {
-    if (!context.session) {
-      return [];
+    const current = this.getMessages(context.session);
+    if (this.chatReducer && this.reducerTriggerEvent === "beforeMessagesRetrieval") {
+      return await this.chatReducer.reduce(current, { signal: context.signal });
     }
-    const stored = context.session.stateBag.getValue(this.storageKey);
-    if (!Array.isArray(stored)) {
-      return [];
-    }
-    return stored as unknown as ChatMessage[];
+    return current;
   }
 
   protected override async storeChatHistory(context: ChatHistoryInvokedContext): Promise<void> {
     if (!context.session) {
       return;
     }
-    const existingRaw = context.session.stateBag.getValue(this.storageKey);
-    const existing = Array.isArray(existingRaw) ? (existingRaw as unknown as ChatMessage[]) : [];
-    const combined = [...existing, ...context.requestMessages, ...(context.responseMessages ?? [])];
+    const existing = this.getMessages(context.session);
+    let combined: readonly ChatMessage[] = [
+      ...existing,
+      ...context.requestMessages,
+      ...(context.responseMessages ?? []),
+    ];
+
+    if (this.chatReducer && this.reducerTriggerEvent === "afterMessageAdded") {
+      combined = await this.chatReducer.reduce(combined, { signal: context.signal });
+    }
 
     const bounded =
       this.maxMessages !== undefined && combined.length > this.maxMessages
         ? combined.slice(combined.length - this.maxMessages)
         : combined;
 
-    context.session.stateBag.setValue(this.storageKey, bounded as unknown as JsonValue);
+    this.setMessages(context.session, bounded);
   }
 }

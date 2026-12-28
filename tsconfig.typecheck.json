@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "paths": {
+      "@rogerbarreto/agents-ai-abstractions": ["./packages/agents-ai-abstractions/src/index.ts"],
+      "@rogerbarreto/agents-ai": ["./packages/agents-ai/src/index.ts"]
+    }
+  },
+  "include": ["packages/*/src/**/*.ts", "packages/*/tests/**/*.ts"]
+}

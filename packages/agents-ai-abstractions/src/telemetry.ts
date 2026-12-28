@@ -68,6 +68,36 @@ export function getFeatureToken(): string | undefined {
   return `v${FEATURE_REGISTRY_VERSION}.${featureMask.toString(16)}`;
 }
 
+const FEATURE_COMMENT_PATTERN = /\s*\(feat=v\d+\.[0-9a-f]+\)/gi;
+
+function removeFeatureComments(userAgent: string): string {
+  return userAgent.replaceAll(FEATURE_COMMENT_PATTERN, "").trim();
+}
+
+/**
+ * Applies or strips the current `(feat=v1.<hex>)` token on a User-Agent string,
+ * matching `.NET` `FeatureUsage.ApplyToUserAgent`.
+ * Callers must independently verify that the destination host is an approved first-party
+ * Microsoft Foundry or Azure OpenAI endpoint before setting `includeFeatureToken = true`.
+ */
+export function applyFeatureTokenToUserAgent(
+  userAgent: string,
+  includeFeatureToken = true,
+): string {
+  const baseUserAgent = removeFeatureComments(userAgent);
+  const token = includeFeatureToken ? getFeatureToken() : undefined;
+  if (!token) {
+    return baseUserAgent;
+  }
+  return baseUserAgent.length === 0 ? `(feat=${token})` : `${baseUserAgent} (feat=${token})`;
+}
+
+export const FeatureUsage = {
+  markUsed: markFeatureUsed,
+  getToken: getFeatureToken,
+  applyToUserAgent: applyFeatureTokenToUserAgent,
+} as const;
+
 /** Internal test helper to reset process-global mask state between unit tests. */
 export function resetFeatureMaskForTesting(): void {
   featureMask = 0n;

@@ -103,6 +103,7 @@ Start here to understand or execute the `.NET`-to-Node.js migration without losi
 - **[02. `.NET` Component Parity Matrix](docs/migration-plan/02-dotnet-component-parity-matrix.md):** Complete 1-to-1 mapping of all 37 `.NET` projects in `microsoft/agent-framework`.
 - **[03. Step-by-Step Phase Guide](docs/migration-plan/03-step-by-step-phases.md):** Detailed implementation steps, target files, contracts, and exit gates from Phase 0 through Phase 10.
 - **[04. Wire and Behavioral Contracts](docs/migration-plan/04-wire-and-behavioral-contracts.md):** Non-obvious invariants from `.NET` and Agent Framework ADRs (session state isolation, message source attribution, tool approvals, MCP skill URIs, telemetry, and Foundry hosting).
+- **[05. Testing, Integration Conformance & Coverage Parity](docs/migration-plan/05-testing-and-coverage-parity.md):** `.NET` unit + `AgentConformance` integration + `>= 85%` V8 coverage floor, plus TypeScript compile-time `*.test-d.ts`, stream lifecycle, JS boundary, and ESM export verification.
 - **[Architectural Decision Records](docs/decisions/):**
   - [ADR-0001: Foundational AI Interfaces](docs/decisions/0001-foundational-ai-interfaces.md)
   - [ADR-0002: Monorepo Layout and Package Naming](docs/decisions/0002-monorepo-and-package-naming.md)
@@ -115,10 +116,12 @@ Requires **Node.js 22.0.0 or newer** and `npm`.
 npm install
 npm run build
 npm run lint
-npm test
+npm run test:types
+npm run test:coverage
+npm run test:integration
 ```
 
-Run `npm run check` to execute build, lint, and unit tests in sequence.
+Run `npm run check` to execute build, lint, compile-time type tests, V8 unit coverage gates, and integration tests in sequence.
 
 ## License
 

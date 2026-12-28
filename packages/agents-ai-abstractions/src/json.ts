@@ -42,10 +42,37 @@ export function matchesServiceToken<T, TTarget>(
   return (token as unknown) === (target as unknown);
 }
 
+const FORBIDDEN_PROTOTYPE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export function isSafeObjectKey(key: string): boolean {
+  return !FORBIDDEN_PROTOTYPE_KEYS.has(key);
+}
+
+function stripDangerousKeys(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripDangerousKeys);
+  }
+  if (typeof value === "object" && value !== null) {
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (isSafeObjectKey(k)) {
+        clean[k] = stripDangerousKeys(v);
+      }
+    }
+    return clean;
+  }
+  return value;
+}
+
 /**
- * Deep-clones JSON state via serialization so callers and concurrent session branches
- * cannot mutate shared in-memory references.
+ * Deep-clones JSON state via serialization and strips prototype-polluting keys (`__proto__`,
+ * `constructor`, `prototype`) so untrusted session payloads or plain JavaScript callers cannot
+ * mutate shared references or `Object.prototype`.
  */
 export function cloneJsonValue<T extends JsonValue>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) {
+    throw new TypeError("Value is not JSON-serializable.");
+  }
+  return stripDangerousKeys(JSON.parse(serialized)) as T;
 }
