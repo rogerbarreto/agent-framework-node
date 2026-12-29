@@ -1,0 +1,39 @@
+{
+  "name": "@rogerbarreto/agents-ai-openai",
+  "version": "0.1.0",
+  "description": "OpenAI and Azure OpenAI Chat Completions and Responses API provider for Agent Framework on Node.js.",
+  "license": "MIT",
+  "author": {
+    "name": "Roger Barreto",
+    "url": "https://github.com/rogerbarreto"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/rogerbarreto/agent-framework-node.git",
+    "directory": "packages/agents-ai-openai"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@rogerbarreto/agents-ai": "0.1.0",
+    "@rogerbarreto/agents-ai-abstractions": "0.1.0",
+    "openai": "^7.82.1"
+  }
+}

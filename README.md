@@ -52,26 +52,41 @@ flowchart TB
 
 Because the `@agent-framework` organization name is already claimed on the public npm registry, this monorepo publishes packages under `@rogerbarreto/agents-ai-*`, mirroring `.NET` assembly names (`Microsoft.Agents.AI.*` to `@rogerbarreto/agents-ai-*`):
 
-| `.NET` Assembly                                                             | Node.js / TypeScript Package                                                                                             | Status                 |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------- |
-| `Microsoft.Agents.AI.Abstractions` + `Microsoft.Extensions.AI.Abstractions` | `@rogerbarreto/agents-ai-abstractions`                                                                                   | Completed (GA Phase 1) |
-| `Microsoft.Agents.AI` + `Microsoft.Extensions.AI`                           | `@rogerbarreto/agents-ai`                                                                                                | Completed (GA Phase 2) |
-| `Microsoft.Agents.AI.OpenAI` / `Anthropic` / `Foundry`                      | `@rogerbarreto/agents-ai-openai`, `-anthropic`, `-foundry`                                                               | Planned (Phase 3)      |
-| `Microsoft.Agents.AI.Workflows`                                             | `@rogerbarreto/agents-ai-workflows`                                                                                      | Planned (Phase 4)      |
-| `Microsoft.Agents.AI.Mcp` / `A2A` / `AGUI`                                  | `@rogerbarreto/agents-ai-mcp`, `-a2a`, `-agui`                                                                           | Planned (Phase 5)      |
-| `Microsoft.Agents.AI.Hosting.*` / `Foundry.Hosting.*`                       | `@rogerbarreto/agents-ai-hosting*`, `-foundry-hosting*`                                                                  | Planned (Phase 6)      |
-| `Microsoft.Agents.AI.Harness` / `Tools.Shell` / `LocalCodeAct`              | `@rogerbarreto/agents-ai-harness`, `-tools-shell`, `-local-codeact`                                                      | Planned (Phase 7)      |
-| `Microsoft.Agents.AI.Declarative` / `Workflows.Declarative`                 | `@rogerbarreto/agents-ai-declarative`, `-workflows-declarative`                                                          | Planned (Phase 8)      |
-| Governance, Storage, Copilot, DevUI                                         | `@rogerbarreto/agents-ai-agent-hooks`, `-purview`, `-cosmos`, `-valkey`, `-mem0`, `-copilot`, `-copilotstudio`, `-devui` | Planned (Phase 9)      |
+| `.NET` Assembly                                                             | Node.js / TypeScript Package                                                                                             | Status                      |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| `Microsoft.Agents.AI.Abstractions` + `Microsoft.Extensions.AI.Abstractions` | `@rogerbarreto/agents-ai-abstractions`                                                                                   | Completed (GA Phase 1)      |
+| `Microsoft.Agents.AI` + `Microsoft.Extensions.AI`                           | `@rogerbarreto/agents-ai`                                                                                                | Completed (GA Phase 2)      |
+| `Microsoft.Agents.AI.OpenAI` / `Anthropic`                                  | `@rogerbarreto/agents-ai-openai`, `-anthropic`                                                                           | Completed (GA Phase 3)      |
+| `Microsoft.Agents.AI.Foundry`                                               | `@rogerbarreto/agents-ai-foundry`                                                                                        | Planned (Track B / Phase 7) |
+| `Microsoft.Agents.AI.Workflows`                                             | `@rogerbarreto/agents-ai-workflows`                                                                                      | Planned (Phase 4)           |
+| `Microsoft.Agents.AI.Mcp` / `A2A` / `AGUI`                                  | `@rogerbarreto/agents-ai-mcp`, `-a2a`, `-agui`                                                                           | Planned (Phase 5)           |
+| `Microsoft.Agents.AI.Hosting.*` / `Foundry.Hosting.*`                       | `@rogerbarreto/agents-ai-hosting*`, `-foundry-hosting*`                                                                  | Planned (Phase 6)           |
+| `Microsoft.Agents.AI.Harness` / `Tools.Shell` / `LocalCodeAct`              | `@rogerbarreto/agents-ai-harness`, `-tools-shell`, `-local-codeact`                                                      | Planned (Phase 7)           |
+| `Microsoft.Agents.AI.Declarative` / `Workflows.Declarative`                 | `@rogerbarreto/agents-ai-declarative`, `-workflows-declarative`                                                          | Planned (Phase 8)           |
+| Governance, Storage, Copilot, DevUI                                         | `@rogerbarreto/agents-ai-agent-hooks`, `-purview`, `-cosmos`, `-valkey`, `-mem0`, `-copilot`, `-copilotstudio`, `-devui` | Planned (Phase 9)           |
 
-## Quickstart (Baseline Preview)
+## Quickstart
+
+### Simplest Agent Invocation (4 Lines)
+
+```ts
+import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+
+const agent = createOpenAIAgent({
+  model: "gpt-5.4-mini",
+  instructions: "You are an upbeat assistant.",
+});
+
+const response = await agent.run("Write a haiku about TypeScript.");
+console.log(response.text);
+```
+
+### Tools, Stateful Sessions, and Ecosystem Models
 
 ```ts
 import { z } from "zod";
-import { createAIFunction } from "@rogerbarreto/agents-ai-abstractions";
-import { ChatClientAgent } from "@rogerbarreto/agents-ai";
-// Any @ai-sdk/provider model works directly (for example @ai-sdk/openai, @ai-sdk/azure, @ai-sdk/anthropic):
-// import { openai } from "@ai-sdk/openai";
+import { createAIFunction } from "@rogerbarreto/agents-ai";
+import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
 
 const getWeather = createAIFunction({
   name: "get_weather",
@@ -82,9 +97,9 @@ const getWeather = createAIFunction({
   execute: async ({ city }) => `72F and sunny in ${city}`,
 });
 
-// Pass any @ai-sdk/provider LanguageModel or ChatClient implementation:
-const agent = new ChatClientAgent(model, {
+const agent = createOpenAIAgent({
   name: "WeatherAgent",
+  model: "gpt-5.4-mini",
   instructions: "You are a concise weather assistant.",
   tools: [getWeather],
 });
@@ -93,6 +108,8 @@ const session = await agent.createSession();
 const response = await agent.run("What is the weather in Seattle?", { session });
 console.log(response.text);
 ```
+
+See [samples/01-get-started/](samples/01-get-started/) for runnable OpenAI, Anthropic, tool-calling, and streaming examples.
 
 ## Migration Plan and Documentation
 

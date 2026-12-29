@@ -100,8 +100,8 @@ Every time you (or an AI coding agent) pick up work in this repository, follow t
 
 #### GA Phase 3: Released Model Providers (`@rogerbarreto/agents-ai-openai` & `@rogerbarreto/agents-ai-anthropic`)
 
-- [ ] **Step 3.1:** Create `@rogerbarreto/agents-ai-openai` (`Microsoft.Agents.AI.OpenAI` parity: `openai` Chat Completions + Responses API, `asIChatClientWithStoredOutputDisabled`, `asAIAgent`, native OpenAI response conversions) + `OpenAI.UnitTests` + `OpenAIChatCompletion.IntegrationTests` + `OpenAIResponse.IntegrationTests`.
-- [ ] **Step 3.2:** Create `@rogerbarreto/agents-ai-anthropic` (`Microsoft.Agents.AI.Anthropic` parity: `@anthropic-ai/sdk` Messages + Beta API, thinking blocks, prompt caching, `defaultMaxTokens`, `asAIAgent`) + `Anthropic.UnitTests` + `AnthropicChatCompletion.IntegrationTests`.
+- [x] **Step 3.1:** Create `@rogerbarreto/agents-ai-openai` (`Microsoft.Agents.AI.OpenAI` parity: `openai` Chat Completions + Responses API, `asChatClientWithStoredOutputDisabled`, `asAIAgent`, `asResponsesAIAgent`, `createOpenAIAgent`, Azure-only `feat=v1.<hex>` User-Agent policy, and `asOpenAIChatCompletion` / `asOpenAIResponse`) + unit, `*.test-d.ts`, coverage, and `OpenAIChatCompletion` / `OpenAIResponse` `AgentConformance` integration suites.
+- [x] **Step 3.2:** Create `@rogerbarreto/agents-ai-anthropic` (`Microsoft.Agents.AI.Anthropic` parity: `@anthropic-ai/sdk` Messages + Beta API, extended thinking signature round-trips, `AnthropicDefaults.defaultMaxTokens = 4096`, `asAIAgent`, `asBetaAIAgent`, `createAnthropicAgent`, and `asAnthropicMessage`) + unit, `*.test-d.ts`, coverage, and `AnthropicChatCompletion` + `AnthropicSkills` `AgentConformance` integration suites.
 
 #### GA Phase 4: Released Graph Workflows (`@rogerbarreto/agents-ai-workflows` -> `Microsoft.Agents.AI.Workflows`)
 
