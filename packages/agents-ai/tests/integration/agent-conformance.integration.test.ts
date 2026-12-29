@@ -9,7 +9,18 @@ import type {
   LanguageModelV4StreamPart,
 } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
-import { ChatClientAgent } from "../../src/index.js";
+import {
+  AgentInlineSkill,
+  AgentSkillsProviderBuilder,
+  ChatClientAgent,
+  CompactionProvider,
+  CompactionTriggers,
+  EvalChecks,
+  evaluateAgent,
+  LocalEvaluator,
+  TextSearchProvider,
+  TruncationCompactionStrategy,
+} from "../../src/index.js";
 import { readDefaultSessionHistory, registerAgentConformanceSuite } from "./conformance-harness.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -187,6 +198,43 @@ describe("@rogerbarreto/agents-ai ESM exports & deterministic AgentConformance i
       }),
     getChatHistory: readDefaultSessionHistory,
   }));
+
+  it("integrates Skills, TextSearch RAG, Compaction, and LocalEvaluator end-to-end", async () => {
+    const skills = new AgentSkillsProviderBuilder()
+      .useSkills([
+        new AgentInlineSkill({
+          frontmatter: { name: "geo-guide", description: "Geography reference skill" },
+          instructions: "Use concise capital names.",
+        }),
+      ])
+      .useOptions({
+        disableLoadSkillApproval: true,
+        disableReadSkillResourceApproval: true,
+        disableRunSkillScriptApproval: true,
+      })
+      .build();
+
+    const rag = new TextSearchProvider(async () => [
+      { sourceName: "Atlas", text: "France capital is Paris." },
+    ]);
+
+    const compaction = new CompactionProvider(
+      new TruncationCompactionStrategy(CompactionTriggers.messagesExceed(50)),
+    );
+
+    const agent = new ChatClientAgent(createDeterministicConformanceModel(), {
+      name: "IntegratedPhase2Agent",
+      aiContextProviders: [skills, rag, compaction],
+    });
+
+    const [results] = await evaluateAgent(
+      agent,
+      ["What is the capital of France?"],
+      new LocalEvaluator([EvalChecks.keywordCheck(["Paris"]), EvalChecks.nonEmpty()]),
+    );
+
+    expect(results?.passed).toBe(true);
+  });
 });
 
 const openAiApiKey = process.env.OPENAI_API_KEY;

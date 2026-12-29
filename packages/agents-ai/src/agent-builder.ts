@@ -5,7 +5,13 @@ import {
   type AIAgent,
   type ChatMessage,
   DelegatingAIAgent,
+  type MessageAIContextProvider,
 } from "@rogerbarreto/agents-ai-abstractions";
+import {
+  FunctionInvocationDelegatingAgent,
+  type FunctionInvocationMiddleware,
+  MessageAIContextProviderAgent,
+} from "./chat-client/routing-and-injection.js";
 import {
   type AgentLogger,
   LoggingAgent,
@@ -93,6 +99,14 @@ export class AIAgentBuilder {
 
   public useLogging(logger: AgentLogger): this {
     return this.use((inner) => new LoggingAgent(inner, logger));
+  }
+
+  public useFunctionInvocation(middleware: FunctionInvocationMiddleware): this {
+    return this.use((inner) => new FunctionInvocationDelegatingAgent(inner, middleware));
+  }
+
+  public useMessageAIContextProviders(providers: readonly MessageAIContextProvider[]): this {
+    return this.use((inner) => new MessageAIContextProviderAgent(inner, providers));
   }
 
   public build(): AIAgent {

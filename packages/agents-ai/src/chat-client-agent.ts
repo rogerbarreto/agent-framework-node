@@ -27,6 +27,10 @@ import {
   type ServiceToken,
   textContent,
 } from "@rogerbarreto/agents-ai-abstractions";
+import {
+  ApprovalNotRequiredFunctionBypassingChatClient,
+  ApprovalResponseBindingChatClient,
+} from "./chat-client/approval-decorators.js";
 import { FunctionInvokingChatClient } from "./function-invoking-chat-client.js";
 
 export const PARTIAL_RESPONSE_MESSAGE_MARKER_KEY = "agent_framework.partial_response_message";
@@ -50,6 +54,9 @@ export interface ChatClientAgentOptions {
   readonly chatHistoryProvider?: ChatHistoryProvider;
   readonly aiContextProviders?: readonly AIContextProvider[];
   readonly useProvidedChatClientAsIs?: boolean;
+  readonly disableApprovalResponseBinding?: boolean;
+  readonly disableApprovalNotRequiredFunctionBypassing?: boolean;
+  readonly allowConcurrentInvocation?: boolean;
   readonly persistPartialMessagesOnCancellation?: boolean;
   readonly maximumIterationsPerRequest?: number;
 }
@@ -130,13 +137,26 @@ export class ChatClientAgent extends AIAgent {
 
     validateUniqueProviderStateKeys(this.chatHistoryProvider, this.aiContextProviders);
 
-    const existingLoop = resolvedClient.getService(FunctionInvokingChatClient);
-    this.chatClient =
-      options?.useProvidedChatClientAsIs === true || existingLoop !== undefined
-        ? resolvedClient
-        : new FunctionInvokingChatClient(resolvedClient, {
-            maximumIterationsPerRequest: options?.maximumIterationsPerRequest,
-          });
+    if (options?.useProvidedChatClientAsIs === true) {
+      this.chatClient = resolvedClient;
+    } else {
+      const existingLoop = resolvedClient.getService(FunctionInvokingChatClient);
+      let stack: ChatClient =
+        existingLoop !== undefined
+          ? resolvedClient
+          : new FunctionInvokingChatClient(resolvedClient, {
+              maximumIterationsPerRequest: options?.maximumIterationsPerRequest,
+              allowConcurrentInvocation: options?.allowConcurrentInvocation,
+            });
+
+      if (options?.disableApprovalNotRequiredFunctionBypassing !== true) {
+        stack = new ApprovalNotRequiredFunctionBypassingChatClient(stack);
+      }
+      if (options?.disableApprovalResponseBinding !== true) {
+        stack = new ApprovalResponseBindingChatClient(stack);
+      }
+      this.chatClient = stack;
+    }
 
     const clientMeta = resolvedClient.getService(ChatClientMetadata);
     this.metadata = new AIAgentMetadata(clientMeta?.providerName);

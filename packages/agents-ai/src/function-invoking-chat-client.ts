@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { ChatMessage } from "@rogerbarreto/agents-ai-abstractions";
 import {
+  AIAgent,
   type AIFunction,
   type AITool,
   type ChatClient,
@@ -20,6 +21,10 @@ import {
   markFeatureUsed,
   type UsageDetails,
 } from "@rogerbarreto/agents-ai-abstractions";
+import {
+  getActiveFunctionInvocationMiddlewares,
+  wrapToolWithMiddleware,
+} from "./chat-client/routing-and-injection.js";
 
 export interface FunctionInvokingChatClientOptions {
   readonly maximumIterationsPerRequest?: number;
@@ -51,8 +56,20 @@ function buildToolMap(tools?: readonly AITool[]): Map<string, AITool> {
   if (!tools) {
     return map;
   }
-  for (const tool of tools) {
-    map.set(tool.name, tool);
+  const middlewares = getActiveFunctionInvocationMiddlewares();
+  const runCtx = AIAgent.currentRunContext;
+
+  for (const rawTool of tools) {
+    let effectiveTool = rawTool;
+    if (middlewares.length > 0 && runCtx) {
+      for (let i = middlewares.length - 1; i >= 0; i--) {
+        const mw = middlewares[i];
+        if (mw) {
+          effectiveTool = wrapToolWithMiddleware(effectiveTool, runCtx.agent, runCtx.session, mw);
+        }
+      }
+    }
+    map.set(effectiveTool.name, effectiveTool);
   }
   return map;
 }

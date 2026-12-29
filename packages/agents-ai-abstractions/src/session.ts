@@ -35,7 +35,7 @@ export class AgentSessionStateBag {
     return isSafeObjectKey(key) && this.entries.has(key);
   }
 
-  public getValue<T extends JsonValue = JsonValue>(key: string): T | undefined {
+  public getValue<T = JsonValue>(key: string): T | undefined {
     if (!isSafeObjectKey(key)) {
       return undefined;
     }
@@ -43,7 +43,7 @@ export class AgentSessionStateBag {
     return stored === undefined ? undefined : (cloneJsonValue(stored) as T);
   }
 
-  public tryGetValue<T extends JsonValue = JsonValue>(
+  public tryGetValue<T = JsonValue>(
     key: string,
   ):
     | { readonly found: true; readonly value: T }
@@ -58,11 +58,11 @@ export class AgentSessionStateBag {
     return { found: true, value: cloneJsonValue(stored) as T };
   }
 
-  public setValue(key: string, value: JsonValue): void {
+  public setValue<T = JsonValue>(key: string, value: T): void {
     if (!isSafeObjectKey(key)) {
       throw new RangeError(`Unsafe session state key '${key}' is not permitted.`);
     }
-    this.entries.set(key, cloneJsonValue(value));
+    this.entries.set(key, cloneJsonValue(value) as JsonValue);
   }
 
   public tryRemoveValue(key: string): boolean {
@@ -123,7 +123,7 @@ export abstract class AgentSession {
  * Strongly-typed session state helper for `AIContextProvider` and `ChatHistoryProvider`
  * implementations, matching `.NET` `ProviderSessionState<TState>`.
  */
-export class ProviderSessionState<TState extends JsonValue> {
+export class ProviderSessionState<TState> {
   public readonly stateKey: string;
   private readonly stateInitializer: (session?: AgentSession) => TState;
 

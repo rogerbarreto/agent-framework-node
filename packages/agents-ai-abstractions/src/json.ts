@@ -69,7 +69,7 @@ function stripDangerousKeys(value: unknown): unknown {
  * `constructor`, `prototype`) so untrusted session payloads or plain JavaScript callers cannot
  * mutate shared references or `Object.prototype`.
  */
-export function cloneJsonValue<T extends JsonValue>(value: T): T {
+export function cloneJsonValue<T>(value: T): T {
   const serialized = JSON.stringify(value);
   if (serialized === undefined) {
     throw new TypeError("Value is not JSON-serializable.");
