@@ -21,6 +21,9 @@ Always complete Track A (the 8 `<IsReleased>true</IsReleased>` `.NET` packages, 
 
 - **Runtime Target:** Node.js `>=22.0.0`, pure ESM (`"type": "module"`), TypeScript strict mode (`NodeNext` module resolution).
 - **Package Naming:** Workspace packages live under `packages/agents-ai-*` and publish as `@rogerbarreto/agents-ai-*`. Never introduce circular dependencies between workspace packages.
+- **Unified API Naming Rule (Mandatory, see [ADR-0003](docs/decisions/0003-unified-api-naming-parity.md)):**
+  - Never invent provider-specific or mode-specific synonyms (`createOpenAIAgent`, `createAnthropicAgent`, `asResponsesAIAgent`, `runStructured`, `fromLanguageModel`).
+  - Always use the single canonical `.NET`-parity name across every package via TypeScript overloads and `declare module` prototype extensions: `asAIAgent`, `asChatClient`, `asLanguageModel`, `asEmbeddingGenerator`, `asBuilder`, `asChatReducer`, `agent.run(...)` (for both text and structured `schema` output), `agent.runStream(...)`, `agent.evaluate(...)` / `evaluate(...)`, `FunctionEvaluator.create(...)`, `invoking` / `invoked`, and `serialize` / `deserialize`.
 - **Foundational Boundaries:**
   - `@rogerbarreto/agents-ai-abstractions` may depend only on zero-bloat specification/type packages (`@ai-sdk/provider`, `@standard-schema/spec`, `@opentelemetry/api`). Never add heavy SDKs or HTTP server frameworks to `abstractions`.
   - Accept `AbortSignal` on every async operation that performs I/O or multi-step execution via options (`signal?: AbortSignal`).

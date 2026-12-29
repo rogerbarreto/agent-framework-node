@@ -11,13 +11,13 @@ import {
   type AIContext,
   type AIContextProvider,
   type AITool,
+  asChatClient as abstractionsAsChatClient,
   type ChatClient,
   ChatClientMetadata,
   type ChatHistoryProvider,
   type ChatMessage,
   type ChatOptions,
   CoreFeatureIndex,
-  fromLanguageModel,
   getMessageText,
   InMemoryChatHistoryProvider,
   isLanguageModelV4,
@@ -113,7 +113,7 @@ export class ChatClientAgent extends AIAgent {
     super();
 
     const resolvedClient: ChatClient = isLanguageModelV4(clientOrModel)
-      ? fromLanguageModel(clientOrModel)
+      ? abstractionsAsChatClient(clientOrModel)
       : clientOrModel;
 
     this.customId = options?.id;

@@ -1,7 +1,5 @@
-import type {
-  Message,
-  RawMessageStreamEvent,
-} from "@anthropic-ai/sdk/resources/messages/messages.js";
+import Anthropic from "@anthropic-ai/sdk";
+import type { Message, RawMessageStreamEvent } from "@anthropic-ai/sdk/resources/messages/messages";
 import {
   ChatClientMetadata,
   createAIFunction,
@@ -19,11 +17,8 @@ import {
   AnthropicDefaults,
   type AnthropicMessagesLike,
   asAIAgent,
-  asAnthropicBetaChatClient,
-  asAnthropicChatClient,
   asAnthropicMessage,
-  asBetaAIAgent,
-  createAnthropicAgent,
+  asChatClient,
   DEFAULT_ANTHROPIC_MAX_TOKENS,
 } from "../../src/index.js";
 
@@ -138,7 +133,7 @@ describe("@rogerbarreto/agents-ai-anthropic unit tests", () => {
     });
 
     // Construction MUST NOT mark FeatureIndex 55
-    const client = asAnthropicChatClient(mockAnthropic, { defaultModelId: "claude-sonnet-4-6" });
+    const client = asChatClient(mockAnthropic, { defaultModelId: "claude-sonnet-4-6" });
     expect(FeatureUsage.getToken()).toBeUndefined();
     expect(client.getService(ChatClientMetadata)?.providerName).toBe("anthropic");
     expect(client.getService(AnthropicChatClient)).toBe(client);
@@ -171,8 +166,8 @@ describe("@rogerbarreto/agents-ai-anthropic unit tests", () => {
     expect(capturedBodies[0]?.system).toBe("Top system prompt\n\nExtra system line");
     expect(JSON.stringify(capturedBodies[1]?.messages)).toContain("sig_abc_123");
 
-    // Act 2: Structured primitive output via output_config.format
-    const structured = await agent.runStructured("Give 77", z.number());
+    // Act 2: Structured primitive output via unified agent.run
+    const structured = await agent.run("Give 77", z.number());
     expect(structured.result).toBe(77);
 
     // Act 3: Streaming tool_use + thinking_delta
@@ -188,12 +183,17 @@ describe("@rogerbarreto/agents-ai-anthropic unit tests", () => {
     await expect(new AnthropicChatClient(mockAnthropic).getResponse([])).rejects.toThrow(
       RangeError,
     );
-    expect(
-      createAnthropicAgent({ model: "claude-sonnet-4-6", apiKey: "sk-ant-placeholder" }).name,
-    ).toBeUndefined();
+
+    // Verify prototype extension `.asAIAgent` & `.asChatClient` on real Anthropic, client.messages, and client.beta
+    const realSdk = new Anthropic({ apiKey: "sk-ant-placeholder" });
+    expect(realSdk.asAIAgent({ model: "claude-sonnet-4-6" }).name).toBeUndefined();
+    expect(realSdk.messages.asAIAgent({ model: "claude-sonnet-4-6" }).name).toBeUndefined();
+    expect(realSdk.beta.asAIAgent({ model: "claude-sonnet-4-6" }).name).toBeUndefined();
+    expect(realSdk.asChatClient("claude-sonnet-4-6")).toBeInstanceOf(AnthropicChatClient);
+    expect(realSdk.beta.asChatClient("claude-sonnet-4-6")).toBeInstanceOf(AnthropicBetaChatClient);
   });
 
-  it("supports AnthropicBetaChatClient and asBetaAIAgent forwarding betas headers", async () => {
+  it("supports AnthropicBetaChatClient and unified asAIAgent forwarding betas headers", async () => {
     // Arrange
     let seenBetas: unknown;
     const mockBeta: AnthropicBetaMessagesLike = {
@@ -214,24 +214,21 @@ describe("@rogerbarreto/agents-ai-anthropic unit tests", () => {
       },
     };
 
-    const betaClient = asAnthropicBetaChatClient(mockBeta, {
+    const betaClient = asChatClient(mockBeta, {
       defaultModelId: "claude-sonnet-4-6",
       betas: ["mcp-client-2025-04-04"],
     });
     expect(betaClient.getService(AnthropicBetaChatClient)).toBe(betaClient);
 
     let factoryHit = false;
-    const betaAgent = asBetaAIAgent(
-      { beta: mockBeta } as unknown as Parameters<typeof asBetaAIAgent>[0],
-      {
-        model: "claude-sonnet-4-6",
-        betas: ["mcp-client-2025-04-04"],
-        clientFactory: (inner) => {
-          factoryHit = true;
-          return inner;
-        },
+    const betaAgent = asAIAgent(mockBeta, {
+      model: "claude-sonnet-4-6",
+      betas: ["mcp-client-2025-04-04"],
+      clientFactory: (inner) => {
+        factoryHit = true;
+        return inner;
       },
-    );
+    });
 
     // Act
     const r = await betaAgent.run("Test beta");
@@ -306,7 +303,7 @@ describe("@rogerbarreto/agents-ai-anthropic unit tests", () => {
     }
     expect(mappedReasons).toEqual(["length", "contentFilter", "interrupted", "other"]);
 
-    const streamBetaClient = asAnthropicBetaChatClient(
+    const streamBetaClient = new AnthropicBetaChatClient(
       edgeAnth as unknown as AnthropicBetaMessagesLike,
       { defaultModelId: "claude-sonnet-4-6" },
     );

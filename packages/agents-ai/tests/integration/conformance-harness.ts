@@ -41,20 +41,32 @@ export interface AgentConformanceFixture {
   getChatHistory(agent: AIAgent, session: AgentSession): Promise<readonly ChatMessage[]>;
 }
 
+export interface AgentConformanceOptions {
+  /**
+   * Matches `.NET` `OpenAIResponseRunTests` (`"ResponseResult does not support empty messages"`).
+   * Defaults to `true`.
+   */
+  supportsEmptyMessages?: boolean;
+}
+
 /**
  * Registers the shared `.NET` `AgentConformance.IntegrationTests` scenarios (`RunTests`,
  * `RunStreamingTests`, `ChatClientAgentRunTests`, and `StructuredOutputRunTests`) against
  * any `AgentConformanceFixture` (simulated transport or live OpenAI / Anthropic / Foundry).
  */
-export function registerAgentConformanceSuite(createFixture: () => AgentConformanceFixture): void {
-  it("RunTests: RunWithNoMessageDoesNotFail", async () => {
+export function registerAgentConformanceSuite(
+  createFixture: () => AgentConformanceFixture,
+  options?: AgentConformanceOptions,
+): void {
+  const emptyMessageTest = options?.supportsEmptyMessages === false ? it.skip : it;
+  emptyMessageTest("RunTests: RunWithNoMessageDoesNotFail", async () => {
     const fixture = createFixture();
     const agent = await fixture.createAgent({
       instructions: "Respond with 'Ready' when no user message is provided.",
     });
     const session = await agent.createSession();
 
-    const response = await agent.run([], { session });
+    const response = await agent.run({ session });
     expect(response).toBeDefined();
   });
 
@@ -149,11 +161,11 @@ export function registerAgentConformanceSuite(createFixture: () => AgentConforma
     });
 
     const citySchema = z.object({ name: z.string() });
-    const cityResponse = await agent.runStructured("Provide the capital of France.", citySchema);
+    const cityResponse = await agent.run("Provide the capital of France.", citySchema);
     expect(cityResponse.isWrappedInObject).toBe(false);
     expect(cityResponse.result.name).toContain("Paris");
 
-    const sumResponse = await agent.runStructured("What is the sum of 15 and 27?", z.number());
+    const sumResponse = await agent.run("What is the sum of 15 and 27?", z.number());
     expect(sumResponse.isWrappedInObject).toBe(true);
     expect(sumResponse.result).toBe(42);
   });

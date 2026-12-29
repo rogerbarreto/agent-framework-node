@@ -5,9 +5,10 @@ Anthropic Claude Messages and Beta Messages provider for Agent Framework on Node
 ## Quickstart
 
 ```ts
-import { createAnthropicAgent } from "@rogerbarreto/agents-ai-anthropic";
+import Anthropic from "@anthropic-ai/sdk";
+import "@rogerbarreto/agents-ai-anthropic";
 
-const agent = createAnthropicAgent({
+const agent = new Anthropic().asAIAgent({
   model: "claude-sonnet-4-6",
   instructions: "You are a concise assistant.",
 });

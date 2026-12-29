@@ -2,7 +2,10 @@ import {
   type AgentResponse,
   type AgentResponseUpdate,
   type AgentRunOptions,
-  type AIAgent,
+  AIAgent,
+  asBuilder as abstractionsAsBuilder,
+  type ChatClient,
+  type ChatClientBuilder,
   type ChatMessage,
   DelegatingAIAgent,
   type MessageAIContextProvider,
@@ -119,4 +122,30 @@ export class AIAgentBuilder {
     }
     return current;
   }
+}
+
+export function asBuilder(source: AIAgent): AIAgentBuilder;
+export function asBuilder(source: ChatClient): ChatClientBuilder;
+export function asBuilder(source: AIAgent | ChatClient): AIAgentBuilder | ChatClientBuilder {
+  if (source instanceof AIAgent) {
+    return new AIAgentBuilder(source);
+  }
+  return abstractionsAsBuilder(source);
+}
+
+declare module "@rogerbarreto/agents-ai-abstractions" {
+  interface AIAgent {
+    asBuilder(): AIAgentBuilder;
+  }
+}
+
+if (!Object.hasOwn(AIAgent.prototype, "asBuilder")) {
+  Object.defineProperty(AIAgent.prototype, "asBuilder", {
+    value: function asBuilderMethod(this: AIAgent): AIAgentBuilder {
+      return new AIAgentBuilder(this);
+    },
+    configurable: true,
+    writable: true,
+    enumerable: false,
+  });
 }

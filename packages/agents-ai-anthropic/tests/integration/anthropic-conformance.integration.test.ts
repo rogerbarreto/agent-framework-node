@@ -1,17 +1,15 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type {
-  Message,
-  RawMessageStreamEvent,
-} from "@anthropic-ai/sdk/resources/messages/messages.js";
+import Anthropic from "@anthropic-ai/sdk";
+import type { Message, RawMessageStreamEvent } from "@anthropic-ai/sdk/resources/messages/messages";
 import { AgentInlineSkill, AgentSkillsProviderBuilder } from "@rogerbarreto/agents-ai";
 import { describe, expect, it } from "vitest";
 import {
   readDefaultSessionHistory,
   registerAgentConformanceSuite,
 } from "../../../agents-ai/tests/integration/conformance-harness.js";
-import { type AnthropicMessagesLike, asAIAgent, createAnthropicAgent } from "../../src/index.js";
+import { type AnthropicMessagesLike, asAIAgent } from "../../src/index.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(currentDir, "../..");
@@ -176,9 +174,8 @@ describe("@rogerbarreto/agents-ai-anthropic ESM exports & AgentConformance integ
     await expect(access(resolve(pkgRoot, pkgJson.exports["."].types))).resolves.toBeUndefined();
 
     const mod = await import("@rogerbarreto/agents-ai-anthropic");
-    expect(typeof mod.createAnthropicAgent).toBe("function");
     expect(typeof mod.asAIAgent).toBe("function");
-    expect(typeof mod.asBetaAIAgent).toBe("function");
+    expect(typeof mod.asChatClient).toBe("function");
   });
 
   registerAgentConformanceSuite(() => ({
@@ -221,9 +218,8 @@ describe.runIf(Boolean(liveAnthropicKey))("Live Anthropic SDK AgentConformance s
 
   registerAgentConformanceSuite(() => ({
     createAgent: async (opts) =>
-      createAnthropicAgent({
+      new Anthropic({ apiKey: liveAnthropicKey }).asAIAgent({
         model,
-        apiKey: liveAnthropicKey,
         instructions: opts?.instructions,
         tools: opts?.tools,
       }),

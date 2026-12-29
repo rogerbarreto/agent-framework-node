@@ -18,7 +18,7 @@ import {
   createTextMessage,
   EvalChecks,
   EvalItem,
-  evaluateAgent,
+  evaluate,
   FunctionEvaluator,
   functionCallContent,
   isAIFunction,
@@ -479,22 +479,21 @@ Body`);
     expect(failedRes.failedCount).toBe(1);
     expect(() => failedRes.assertAllPassed()).toThrow(/KeywordCheck/);
 
-    const customObjEval = FunctionEvaluator.fromItemCheck("CustomObj", () => ({
+    const customObjEval = FunctionEvaluator.create("CustomObj", () => ({
       checkName: "CustomObj",
       passed: false,
       reason: "Custom failure",
     }));
     expect((await customObjEval.evaluate([plainItem])).passed).toBe(false);
 
-    // Batch evaluateAgent across multiple evaluators & repetitions
+    // Batch agent.evaluate & evaluate across multiple evaluators & repetitions
     const agent = new ChatClientAgent(noopClient);
-    const fnEval = FunctionEvaluator.fromResponseCheck("MentionsParis", (resp, exp) =>
-      resp.includes(exp ?? "Paris"),
+    const fnEval = FunctionEvaluator.create("MentionsParis", (item) =>
+      item.response.includes(item.expectedOutput ?? "Paris"),
     );
-    const itemEval = FunctionEvaluator.fromItemCheck("HasQuery", (item) => item.query.length > 0);
+    const itemEval = FunctionEvaluator.create("HasQuery", (item) => item.query.length > 0);
 
-    const batchResults = await evaluateAgent(
-      agent,
+    const batchResults = await agent.evaluate(
       ["Capital of France?", "Confirm capital?"],
       [fnEval, itemEval],
       {
@@ -508,11 +507,9 @@ Body`);
     expect(batchResults[0]?.passed).toBe(true);
     expect(batchResults[1]?.passed).toBe(true);
 
-    await expect(evaluateAgent(agent, ["Q"], fnEval, { repetitions: 0 })).rejects.toThrow(
-      RangeError,
-    );
+    await expect(evaluate(agent, ["Q"], fnEval, { repetitions: 0 })).rejects.toThrow(RangeError);
     await expect(
-      evaluateAgent(agent, ["Q1", "Q2"], fnEval, { expectedOutputs: ["OnlyOne"] }),
+      evaluate(agent, ["Q1", "Q2"], fnEval, { expectedOutputs: ["OnlyOne"] }),
     ).rejects.toThrow(RangeError);
   });
 });

@@ -54,7 +54,7 @@ export class ChatClientAgentContinuationToken {
     return this.serialize();
   }
 
-  public static from(
+  public static deserialize(
     token: string | ChatClientAgentContinuationToken,
   ): ChatClientAgentContinuationToken {
     if (token instanceof ChatClientAgentContinuationToken) {

@@ -44,6 +44,10 @@ export abstract class CompactionStrategy {
     index: CompactionMessageIndex,
     options?: { signal?: AbortSignal },
   ): Promise<boolean>;
+
+  public asChatReducer(tokenizer?: CompactionTokenizer): ChatReducer {
+    return asChatReducer(this, tokenizer);
+  }
 }
 
 /**

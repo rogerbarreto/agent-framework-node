@@ -1,22 +1,18 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { AzureCliCredential, getBearerTokenProvider } from "@azure/identity";
 import OpenAI from "openai";
 import type {
   ChatCompletion,
   ChatCompletionChunk,
-} from "openai/resources/chat/completions/completions.js";
+} from "openai/resources/chat/completions/completions";
 import { describe, expect, it } from "vitest";
 import {
   readDefaultSessionHistory,
   registerAgentConformanceSuite,
 } from "../../../agents-ai/tests/integration/conformance-harness.js";
-import {
-  asAIAgent,
-  asResponsesAIAgent,
-  createOpenAIAgent,
-  type OpenAIChatCompletionsLike,
-} from "../../src/index.js";
+import { asAIAgent, type OpenAIChatCompletionsLike } from "../../src/index.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
 const pkgRoot = resolve(currentDir, "../..");
@@ -174,9 +170,8 @@ describe("@rogerbarreto/agents-ai-openai ESM exports & AgentConformance integrat
     await expect(access(resolve(pkgRoot, pkgJson.exports["."].types))).resolves.toBeUndefined();
 
     const mod = await import("@rogerbarreto/agents-ai-openai");
-    expect(typeof mod.createOpenAIAgent).toBe("function");
     expect(typeof mod.asAIAgent).toBe("function");
-    expect(typeof mod.asResponsesAIAgent).toBe("function");
+    expect(typeof mod.asChatClient).toBe("function");
   });
 
   registerAgentConformanceSuite(() => ({
@@ -199,9 +194,8 @@ describe.runIf(Boolean(liveKey))(
     describe("OpenAIChatCompletion.IntegrationTests parity", () => {
       registerAgentConformanceSuite(() => ({
         createAgent: async (opts) =>
-          createOpenAIAgent({
+          new OpenAI({ apiKey: liveKey }).asAIAgent({
             model,
-            apiKey: liveKey,
             instructions: opts?.instructions,
             tools: opts?.tools,
           }),
@@ -210,16 +204,60 @@ describe.runIf(Boolean(liveKey))(
     });
 
     describe("OpenAIResponse.IntegrationTests parity (store: false)", () => {
+      registerAgentConformanceSuite(
+        () => ({
+          createAgent: async (opts) =>
+            new OpenAI({ apiKey: liveKey }).responses.asAIAgent({
+              model,
+              disableStoredOutput: true,
+              instructions: opts?.instructions,
+              tools: opts?.tools,
+            }),
+          getChatHistory: readDefaultSessionHistory,
+        }),
+        { supportsEmptyMessages: false },
+      );
+    });
+  },
+);
+
+const foundryEndpoint = process.env.FOUNDRY_OPENAI_ENDPOINT;
+describe.runIf(Boolean(foundryEndpoint))(
+  "Live Microsoft Foundry (ChatCompletions & Responses) conformance",
+  () => {
+    const model = process.env.FOUNDRY_MODEL ?? "gpt-5.4-mini";
+    const baseURL = `${(foundryEndpoint ?? "").replace(/\/+$/, "")}/openai/v1/`;
+    const tokenProvider = getBearerTokenProvider(
+      new AzureCliCredential(),
+      "https://cognitiveservices.azure.com/.default",
+    );
+
+    describe("Foundry ChatCompletions (streaming + non-streaming + tools + structured)", () => {
       registerAgentConformanceSuite(() => ({
         createAgent: async (opts) =>
-          asResponsesAIAgent(new OpenAI({ apiKey: liveKey }), {
+          new OpenAI({ baseURL, apiKey: tokenProvider }).asAIAgent({
             model,
-            disableStoredOutput: true,
             instructions: opts?.instructions,
             tools: opts?.tools,
           }),
         getChatHistory: readDefaultSessionHistory,
       }));
+    });
+
+    describe("Foundry Responses API (streaming + non-streaming + store: false)", () => {
+      registerAgentConformanceSuite(
+        () => ({
+          createAgent: async (opts) =>
+            new OpenAI({ baseURL, apiKey: tokenProvider }).responses.asAIAgent({
+              model,
+              disableStoredOutput: true,
+              instructions: opts?.instructions,
+              tools: opts?.tools,
+            }),
+          getChatHistory: readDefaultSessionHistory,
+        }),
+        { supportsEmptyMessages: false },
+      );
     });
   },
 );

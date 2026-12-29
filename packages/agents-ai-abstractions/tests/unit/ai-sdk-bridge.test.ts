@@ -6,16 +6,16 @@ import type {
 } from "@ai-sdk/provider";
 import { describe, expect, it } from "vitest";
 import {
+  asChatClient,
+  asLanguageModel,
   type ChatFinishReason,
   type ChatMessage,
   createAIFunction,
   createApprovalResponse,
   createTextMessage,
-  fromLanguageModel,
   functionCallContent,
   functionResultContent,
   LanguageModelChatClient,
-  toLanguageModel,
 } from "../../src/index.js";
 
 describe("ai-sdk-bridge comprehensive protocol conversion tests", () => {
@@ -165,7 +165,7 @@ describe("ai-sdk-bridge comprehensive protocol conversion tests", () => {
       },
     };
 
-    const client = fromLanguageModel(model);
+    const client = asChatClient(model);
     expect(client.getService(LanguageModelChatClient)).toBe(client);
     expect(client.getService(LanguageModelChatClient, "keyed")).toBeUndefined();
 
@@ -281,7 +281,7 @@ describe("ai-sdk-bridge comprehensive protocol conversion tests", () => {
       },
     };
 
-    const errClient = fromLanguageModel(errModel);
+    const errClient = asChatClient(errModel);
     await expect(async () => {
       for await (const _ of errClient.getStreamingResponse([createTextMessage("user", "x")])) {
         // consume
@@ -333,7 +333,7 @@ describe("ai-sdk-bridge comprehensive protocol conversion tests", () => {
       getService: () => undefined,
     };
 
-    const lm = toLanguageModel(customClient, { provider: "custom", modelId: "c1" });
+    const lm = asLanguageModel(customClient, { provider: "custom", modelId: "c1" });
     for (let i = 0; i < reasons.length; i++) {
       const gen = await lm.doGenerate({
         prompt: [

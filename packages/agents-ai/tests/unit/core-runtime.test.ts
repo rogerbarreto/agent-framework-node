@@ -17,6 +17,7 @@ import {
   AIContextProvider,
   asAIAgent,
   asChatClient,
+  asLanguageModel,
   ChatClientAgent,
   ChatClientMetadata,
   createAIFunction,
@@ -29,7 +30,6 @@ import {
   OpenTelemetryConsts,
   PARTIAL_RESPONSE_MESSAGE_MARKER_KEY,
   requireApproval,
-  toLanguageModel,
 } from "../../src/index.js";
 
 function createMockLanguageModel(handlers: {
@@ -363,10 +363,7 @@ describe("@rogerbarreto/agents-ai core runtime unit tests", () => {
       .build();
 
     // Act
-    const structured = await decorated.runStructured(
-      "Compute answer",
-      z.object({ answer: z.number() }),
-    );
+    const structured = await decorated.run("Compute answer", z.object({ answer: z.number() }));
 
     const streamOut: string[] = [];
     for await (const u of decorated.runStream("Stream test")) {
@@ -374,9 +371,9 @@ describe("@rogerbarreto/agents-ai core runtime unit tests", () => {
     }
 
     // Wrap agent as ChatClient and as LanguageModelV4
-    const agentClient = asChatClient(decorated);
+    const agentClient = decorated.asChatClient();
     const clientRes = await agentClient.getResponse([createTextMessage("user", "Via ChatClient")]);
-    const agentAsLm = toLanguageModel(agentClient);
+    const agentAsLm = asLanguageModel(agentClient);
     const lmRes = await agentAsLm.doGenerate({
       prompt: [{ role: "user", content: [{ type: "text", text: "Via LanguageModelV4" }] }],
     });

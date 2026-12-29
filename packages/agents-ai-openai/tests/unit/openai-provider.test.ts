@@ -6,26 +6,24 @@ import {
   resetFeatureMaskForTesting,
   USER_AGENT_DISABLED_ENV_VAR,
 } from "@rogerbarreto/agents-ai";
+import OpenAI from "openai";
 import type {
   ChatCompletion,
   ChatCompletionChunk,
-} from "openai/resources/chat/completions/completions.js";
+} from "openai/resources/chat/completions/completions";
 import type {
   Response as OpenAIResponse,
   ResponseStreamEvent,
-} from "openai/resources/responses/responses.js";
+} from "openai/resources/responses/responses";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   asAIAgent,
+  asChatClient,
   asChatClientWithStoredOutputDisabled,
-  asOpenAIChatClient,
   asOpenAIChatCompletion,
   asOpenAIResponse,
-  asOpenAIResponsesChatClient,
-  asResponsesAIAgent,
   buildOpenAIRequestHeaders,
-  createOpenAIAgent,
   isApprovedAzureOpenAIOrigin,
   OPENAI_FEATURE_INDEX,
   OpenAIChatCompletionsClient,
@@ -217,7 +215,7 @@ describe("@rogerbarreto/agents-ai-openai unit tests", () => {
       },
     };
 
-    const client = asOpenAIChatClient(mockOpenAI, "gpt-5.4-mini");
+    const client = asChatClient(mockOpenAI, "gpt-5.4-mini");
     expect(client.getService(ChatClientMetadata)?.providerName).toBe("openai");
     expect(client.getService(OpenAIChatCompletionsClient)).toBe(client);
 
@@ -265,17 +263,29 @@ describe("@rogerbarreto/agents-ai-openai unit tests", () => {
     }
     expect(streamed).toBe("Streamed Sunny in Seattle");
 
-    // Act 3: Structured primitive output
-    const structured = await agent.runStructured("Give 99", z.number());
+    // Act 3: Structured primitive output via unified agent.run
+    const structured = await agent.run("Give 99", z.number());
     expect(structured.result).toBe(99);
 
     // Missing model throws RangeError
     await expect(new OpenAIChatCompletionsClient(mockOpenAI).getResponse([])).rejects.toThrow(
       RangeError,
     );
+
+    // Verify prototype extension `.asAIAgent` on real OpenAI, client.chat.completions, and client.responses
+    const realSdkClient = new OpenAI({ apiKey: "sk-test-placeholder" });
+    expect(realSdkClient.asAIAgent({ model: "gpt-5.4-mini" }).name).toBeUndefined();
     expect(
-      createOpenAIAgent({ model: "gpt-5.4-mini", apiKey: "sk-test-placeholder" }).name,
+      realSdkClient.chat.completions.asAIAgent({ model: "gpt-5.4-mini" }).name,
     ).toBeUndefined();
+    expect(realSdkClient.responses.asAIAgent({ model: "gpt-5.4-mini" }).name).toBeUndefined();
+    expect(realSdkClient.asChatClient("gpt-5.4-mini")).toBeInstanceOf(OpenAIChatCompletionsClient);
+    expect(realSdkClient.responses.asChatClient("gpt-5.4-mini")).toBeInstanceOf(
+      OpenAIResponsesChatClient,
+    );
+    expect(
+      realSdkClient.responses.asChatClientWithStoredOutputDisabled("gpt-5.4-mini"),
+    ).toBeInstanceOf(OpenAIResponsesChatClient);
   });
 
   it("supports OpenAIResponsesChatClient, store:false encrypted reasoning, stateful conversations, and streaming", async () => {
@@ -442,7 +452,7 @@ describe("@rogerbarreto/agents-ai-openai unit tests", () => {
       execute: ({ a, b }) => a + b,
     });
 
-    const agent = asResponsesAIAgent(mockResponses, {
+    const agent = asAIAgent(mockResponses, {
       model: "gpt-5.4-mini",
       disableStoredOutput: true,
       tools: [addFn],
@@ -451,7 +461,7 @@ describe("@rogerbarreto/agents-ai-openai unit tests", () => {
     // Act 1: Stateless tool-call round-trip with encrypted reasoning preserved
     const r = await agent.run("2 + 3?");
     expect(r.text).toBe("Sum is 5");
-    expect(asOpenAIResponse(r).id).toBe("resp_2");
+    expect(r.asOpenAIResponse().id).toBe("resp_2");
     expect(capturedBodies[0]?.store).toBe(false);
     expect(capturedBodies[0]?.include).toEqual(["reasoning.encrypted_content"]);
     expect(JSON.stringify(capturedBodies[1]?.input)).toContain("enc_blob_xyz");
@@ -544,7 +554,7 @@ describe("@rogerbarreto/agents-ai-openai unit tests", () => {
       },
     };
 
-    const rawRespClient = asOpenAIResponsesChatClient(edgeResponses, {
+    const rawRespClient = asChatClient(edgeResponses.responses, {
       defaultModelId: "gpt-5.4-mini",
     });
 

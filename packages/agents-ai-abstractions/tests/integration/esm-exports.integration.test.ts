@@ -21,8 +21,8 @@ describe("@rogerbarreto/agents-ai-abstractions ESM package export verification",
     const imported = await import("@rogerbarreto/agents-ai-abstractions");
     expect(typeof imported.AIAgent).toBe("function");
     expect(typeof imported.createAIFunction).toBe("function");
-    expect(typeof imported.fromLanguageModel).toBe("function");
-    expect(typeof imported.toLanguageModel).toBe("function");
+    expect(typeof imported.asChatClient).toBe("function");
+    expect(typeof imported.asLanguageModel).toBe("function");
     expect(typeof imported.FeatureUsage.applyToUserAgent).toBe("function");
   });
 });

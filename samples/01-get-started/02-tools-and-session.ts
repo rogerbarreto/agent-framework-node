@@ -1,5 +1,6 @@
 import { createAIFunction } from "@rogerbarreto/agents-ai";
-import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+import "@rogerbarreto/agents-ai-openai";
+import OpenAI from "openai";
 import { z } from "zod";
 
 const getWeather = createAIFunction({
@@ -11,7 +12,7 @@ const getWeather = createAIFunction({
   execute: async ({ city }) => `72F and sunny in ${city}`,
 });
 
-const agent = createOpenAIAgent({
+const agent = new OpenAI().asAIAgent({
   name: "WeatherAgent",
   model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini",
   instructions: "You are a helpful weather assistant.",

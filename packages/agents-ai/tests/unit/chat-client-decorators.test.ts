@@ -43,7 +43,7 @@ describe("Step 2.2: ChatClient and Agent decorators", () => {
     // Act
     const wire = token.serialize();
     const keys = Object.keys(JSON.parse(wire) as Record<string, unknown>);
-    const roundTripped = ChatClientAgentContinuationToken.from(wire);
+    const roundTripped = ChatClientAgentContinuationToken.deserialize(wire);
 
     // Assert: "type" must be the very first JSON key
     expect(keys[0]).toBe("type");
@@ -51,23 +51,25 @@ describe("Step 2.2: ChatClient and Agent decorators", () => {
       type: CHAT_CLIENT_AGENT_CONTINUATION_TOKEN_TYPE,
       innerToken: "upstream_tok_123",
     });
-    expect(ChatClientAgentContinuationToken.from(token)).toBe(token);
+    expect(ChatClientAgentContinuationToken.deserialize(token)).toBe(token);
     expect(roundTripped.innerToken).toBe("upstream_tok_123");
     expect(roundTripped.inputMessages).toHaveLength(1);
     expect(roundTripped.responseUpdates).toHaveLength(1);
 
     expect(() => new ChatClientAgentContinuationToken({ innerToken: "  " })).toThrow(RangeError);
-    expect(() => ChatClientAgentContinuationToken.from("")).toThrow(RangeError);
-    expect(() => ChatClientAgentContinuationToken.from("{bad")).toThrow(RangeError);
-    expect(() => ChatClientAgentContinuationToken.from("[]")).toThrow(RangeError);
-    expect(() => ChatClientAgentContinuationToken.from('{"type":"wrong"}')).toThrow(RangeError);
+    expect(() => ChatClientAgentContinuationToken.deserialize("")).toThrow(RangeError);
+    expect(() => ChatClientAgentContinuationToken.deserialize("{bad")).toThrow(RangeError);
+    expect(() => ChatClientAgentContinuationToken.deserialize("[]")).toThrow(RangeError);
+    expect(() => ChatClientAgentContinuationToken.deserialize('{"type":"wrong"}')).toThrow(
+      RangeError,
+    );
     expect(() =>
-      ChatClientAgentContinuationToken.from(
+      ChatClientAgentContinuationToken.deserialize(
         `{"type":"${CHAT_CLIENT_AGENT_CONTINUATION_TOKEN_TYPE}","innerToken":""}`,
       ),
     ).toThrow(RangeError);
     expect(() =>
-      ChatClientAgentContinuationToken.from(
+      ChatClientAgentContinuationToken.deserialize(
         `{"type":"${CHAT_CLIENT_AGENT_CONTINUATION_TOKEN_TYPE}","innerToken":"ok","inputMessages":123}`,
       ),
     ).toThrow(RangeError);

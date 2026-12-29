@@ -1,6 +1,8 @@
+import type { LanguageModelV4 } from "@ai-sdk/provider";
 import {
-  type AIAgent,
+  AIAgent,
   AIAgentMetadata,
+  asChatClient as abstractionsAsChatClient,
   asChatResponse,
   asChatResponseUpdates,
   type ChatClient,
@@ -10,6 +12,8 @@ import {
   type ChatResponse,
   type ChatResponseUpdate,
   isInstanceOfToken,
+  isLanguageModelV4,
+  type LanguageModelChatClient,
   matchesServiceToken,
   type ServiceToken,
 } from "@rogerbarreto/agents-ai-abstractions";
@@ -17,7 +21,7 @@ import {
 /**
  * Adapts any `AIAgent` as a `ChatClient`, matching `.NET` `AIAgentChatClient`.
  * Enables composing agents inside `ChatClient` pipelines or exposing an agent as a
- * `@ai-sdk/provider` `LanguageModelV4` via `toLanguageModel(asChatClient(agent))`.
+ * `@ai-sdk/provider` `LanguageModelV4` via `asLanguageModel(agent.asChatClient())`.
  */
 export class AIAgentChatClient implements ChatClient {
   public readonly agent: AIAgent;
@@ -70,6 +74,32 @@ export class AIAgentChatClient implements ChatClient {
   }
 }
 
-export function asChatClient(agent: AIAgent): AIAgentChatClient {
-  return new AIAgentChatClient(agent);
+export function asChatClient(source: AIAgent): AIAgentChatClient;
+export function asChatClient(source: LanguageModelV4): LanguageModelChatClient;
+export function asChatClient(source: ChatClient): ChatClient;
+export function asChatClient(source: AIAgent | LanguageModelV4 | ChatClient): ChatClient {
+  if (source instanceof AIAgent) {
+    return new AIAgentChatClient(source);
+  }
+  if (isLanguageModelV4(source)) {
+    return abstractionsAsChatClient(source);
+  }
+  return source;
+}
+
+declare module "@rogerbarreto/agents-ai-abstractions" {
+  interface AIAgent {
+    asChatClient(): AIAgentChatClient;
+  }
+}
+
+if (!Object.hasOwn(AIAgent.prototype, "asChatClient")) {
+  Object.defineProperty(AIAgent.prototype, "asChatClient", {
+    value: function asChatClientMethod(this: AIAgent): AIAgentChatClient {
+      return new AIAgentChatClient(this);
+    },
+    configurable: true,
+    writable: true,
+    enumerable: false,
+  });
 }

@@ -67,12 +67,13 @@ Because the `@agent-framework` organization name is already claimed on the publi
 
 ## Quickstart
 
-### Simplest Agent Invocation (4 Lines)
+### Simplest Agent Invocation
 
 ```ts
-import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+import OpenAI from "openai";
+import "@rogerbarreto/agents-ai-openai";
 
-const agent = createOpenAIAgent({
+const agent = new OpenAI().asAIAgent({
   model: "gpt-5.4-mini",
   instructions: "You are an upbeat assistant.",
 });
@@ -81,12 +82,27 @@ const response = await agent.run("Write a haiku about TypeScript.");
 console.log(response.text);
 ```
 
-### Tools, Stateful Sessions, and Ecosystem Models
+The exact same `.asAIAgent(...)` API works across OpenAI Responses, Anthropic Claude, and `@ai-sdk/provider` models:
 
 ```ts
+import Anthropic from "@anthropic-ai/sdk";
+import "@rogerbarreto/agents-ai-anthropic";
+
+const claude = new Anthropic().asAIAgent({
+  model: "claude-sonnet-4-6",
+  instructions: "You are a concise assistant.",
+});
+
+console.log((await claude.run("Hello Claude!")).text);
+```
+
+### Tools, Stateful Sessions, and Structured Output
+
+```ts
+import OpenAI from "openai";
 import { z } from "zod";
 import { createAIFunction } from "@rogerbarreto/agents-ai";
-import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+import "@rogerbarreto/agents-ai-openai";
 
 const getWeather = createAIFunction({
   name: "get_weather",
@@ -97,7 +113,7 @@ const getWeather = createAIFunction({
   execute: async ({ city }) => `72F and sunny in ${city}`,
 });
 
-const agent = createOpenAIAgent({
+const agent = new OpenAI().asAIAgent({
   name: "WeatherAgent",
   model: "gpt-5.4-mini",
   instructions: "You are a concise weather assistant.",
@@ -107,9 +123,17 @@ const agent = createOpenAIAgent({
 const session = await agent.createSession();
 const response = await agent.run("What is the weather in Seattle?", { session });
 console.log(response.text);
+
+// Typed structured output uses the same `agent.run(...)` method:
+const forecast = await agent.run(
+  "Summarize the Seattle forecast as JSON.",
+  z.object({ city: z.string(), tempF: z.number() }),
+  { session },
+);
+console.log(forecast.result);
 ```
 
-See [samples/01-get-started/](samples/01-get-started/) for runnable OpenAI, Anthropic, tool-calling, and streaming examples.
+See [samples/01-get-started/](samples/01-get-started/) for runnable OpenAI, Anthropic, Microsoft Foundry, tool-calling, and streaming examples.
 
 ## Migration Plan and Documentation
 
@@ -124,6 +148,7 @@ Start here to understand or execute the `.NET`-to-Node.js migration without losi
 - **[Architectural Decision Records](docs/decisions/):**
   - [ADR-0001: Foundational AI Interfaces](docs/decisions/0001-foundational-ai-interfaces.md)
   - [ADR-0002: Monorepo Layout and Package Naming](docs/decisions/0002-monorepo-and-package-naming.md)
+  - [ADR-0003: Unified API Naming Parity](docs/decisions/0003-unified-api-naming-parity.md)
 
 ## Local Development
 

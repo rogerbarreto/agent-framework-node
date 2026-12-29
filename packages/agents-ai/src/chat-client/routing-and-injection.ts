@@ -345,7 +345,7 @@ export class MessageAIContextProviderAgent extends DelegatingAIAgent {
   ): Promise<AgentResponse> {
     let working: readonly ChatMessage[] = messages;
     for (const provider of this.providers) {
-      working = await provider.invokingMessages({
+      working = await provider.invoking({
         agent: this,
         session: options?.session,
         requestMessages: working,

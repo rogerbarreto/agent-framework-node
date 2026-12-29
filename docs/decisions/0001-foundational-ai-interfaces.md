@@ -16,7 +16,7 @@ Microsoft does not publish an official TypeScript equivalent of `Microsoft.Exten
 - Adopt `@ai-sdk/provider` (`LanguageModelV3` / `LanguageModelV4`, `EmbeddingModelV3` / `EmbeddingModelV4`) as a native leaf model and embedding specification (`~94M` weekly npm downloads, Apache-2.0 license, no runtime bloat, `1,170+` provider packages).
 - Adopt `@standard-schema/spec` (`StandardSchemaV1` and `StandardJSONSchemaV1`, `~200M` weekly npm downloads) for `AIFunction` tool parameter validation and structured output schemas so Zod, Valibot, ArkType, and raw JSON Schema all work seamlessly.
 - Adopt `@opentelemetry/api` (`~176M` weekly npm downloads) for tracing and metrics, and WinterTC Web `Request` / `Response`, `AbortSignal`, `ReadableStream`, and Node `AsyncLocalStorage` for runtime and HTTP hosting contracts.
-- Layer a thin `ChatClient` + `DelegatingChatClient` + `AIContent` pipeline on top that accepts any `@ai-sdk/provider` model directly (`fromLanguageModel` or passing the model straight to `new ChatClientAgent(model, options)`) as well as first-party provider clients (`@azure/ai-projects`, `openai`, `@anthropic-ai/sdk`).
+- Layer a thin `ChatClient` + `DelegatingChatClient` + `AIContent` pipeline on top that accepts any `@ai-sdk/provider` model directly (`asChatClient` / `asAIAgent` or passing the model straight to `new ChatClientAgent(model, options)`) as well as first-party provider clients (`@azure/ai-projects`, `openai`, `@anthropic-ai/sdk`).
 
 ### Option 2: Delegate execution directly to the Vercel `ai` runtime package (`generateText` / `streamText`)
 

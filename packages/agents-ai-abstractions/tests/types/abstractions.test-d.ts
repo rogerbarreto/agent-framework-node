@@ -24,7 +24,7 @@ describe("compile-time type inference for @rogerbarreto/agents-ai-abstractions",
     expectTypeOf(searchTool.invoke).returns.toEqualTypeOf<Promise<{ matches: string[] }>>();
   });
 
-  it("infers StructuredAgentResponse<T> from AIAgent.runStructured", () => {
+  it("infers StructuredAgentResponse<T> from AIAgent.run with schema", () => {
     const citySchema = z.object({
       name: z.string(),
       country: z.string(),
@@ -32,7 +32,7 @@ describe("compile-time type inference for @rogerbarreto/agents-ai-abstractions",
 
     type RunReturn = ReturnType<typeof runCityQuery>;
     function runCityQuery(agent: AIAgent) {
-      return agent.runStructured("Capital of France", citySchema);
+      return agent.run("Capital of France", citySchema);
     }
 
     expectTypeOf<RunReturn>().toEqualTypeOf<

@@ -16,7 +16,7 @@ import {
   CompactionProvider,
   CompactionTriggers,
   EvalChecks,
-  evaluateAgent,
+  evaluate,
   LocalEvaluator,
   TextSearchProvider,
   TruncationCompactionStrategy,
@@ -227,7 +227,7 @@ describe("@rogerbarreto/agents-ai ESM exports & deterministic AgentConformance i
       aiContextProviders: [skills, rag, compaction],
     });
 
-    const [results] = await evaluateAgent(
+    const [results] = await evaluate(
       agent,
       ["What is the capital of France?"],
       new LocalEvaluator([EvalChecks.keywordCheck(["Paris"]), EvalChecks.nonEmpty()]),

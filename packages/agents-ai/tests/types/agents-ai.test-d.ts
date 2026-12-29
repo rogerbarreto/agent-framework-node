@@ -5,19 +5,19 @@ import {
   type AgentEvaluationResults,
   type AgentSkillsProvider,
   AgentSkillsProviderBuilder,
-  AIAgentBuilder,
   asAIAgent,
+  asBuilder,
   asChatClient,
+  asLanguageModel,
   type ChatClient,
   ChatClientAgent,
   CompactionProvider,
   CompactionTriggers,
-  evaluateAgent,
+  evaluate,
   LocalEvaluator,
   type StructuredAgentResponse,
   TextSearchProvider,
   TruncationCompactionStrategy,
-  toLanguageModel,
 } from "../../src/index.js";
 
 describe("compile-time type inference for @rogerbarreto/agents-ai", () => {
@@ -36,17 +36,17 @@ describe("compile-time type inference for @rogerbarreto/agents-ai", () => {
         aiContextProviders: [skillsProvider, compactionProvider, searchProvider],
       });
       const fromClient = asAIAgent(client, { name: "ClientAgent" });
-      const built = new AIAgentBuilder(fromModel).build();
+      const built = asBuilder(fromModel).build();
       const roundTrippedClient = asChatClient(built);
-      const roundTrippedLm = toLanguageModel(roundTrippedClient);
+      const roundTrippedLm = asLanguageModel(roundTrippedClient);
 
       expectTypeOf(fromClient).toEqualTypeOf<ChatClientAgent>();
       expectTypeOf(roundTrippedLm).toEqualTypeOf<LanguageModelV4>();
 
-      const primitivePromise = built.runStructured("15 + 27", z.number());
+      const primitivePromise = built.run("15 + 27", z.number());
       expectTypeOf(primitivePromise).toEqualTypeOf<Promise<StructuredAgentResponse<number>>>();
 
-      const evalPromise = evaluateAgent(built, ["Hello"], new LocalEvaluator([]));
+      const evalPromise = evaluate(built, ["Hello"], new LocalEvaluator([]));
       expectTypeOf(evalPromise).toEqualTypeOf<Promise<readonly AgentEvaluationResults[]>>();
     }
 

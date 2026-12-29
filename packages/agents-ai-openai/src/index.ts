@@ -1,24 +1,23 @@
 export {
   OpenAIChatCompletionsClient,
   type OpenAIChatCompletionsLike,
+  type OpenAIChatCompletionsResourceLike,
 } from "./chat-completions-client.js";
 export {
   asAIAgent,
-  asOpenAIChatClient,
+  asChatClient,
   asOpenAIChatCompletion,
   asOpenAIResponse,
-  asOpenAIResponsesChatClient,
-  asResponsesAIAgent,
-  type CreateOpenAIAgentOptions,
-  createOpenAIAgent,
   type OpenAIAgentApiMode,
   type OpenAIAgentOptions,
+  type OpenAITarget,
 } from "./extensions.js";
 export {
   asChatClientWithStoredOutputDisabled,
   OpenAIResponsesChatClient,
   type OpenAIResponsesClientOptions,
   type OpenAIResponsesLike,
+  type OpenAIResponsesResourceLike,
 } from "./responses-client.js";
 export {
   APPROVED_AZURE_OPENAI_HOST_SUFFIXES,

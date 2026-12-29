@@ -1,7 +1,7 @@
 import {
   type AgentResponse,
   type AgentRunOptions,
-  type AIAgent,
+  AIAgent,
   type AITool,
   type ChatMessage,
   createTextMessage,
@@ -490,26 +490,7 @@ export class LocalEvaluator implements IAgentEvaluator {
 }
 
 export const FunctionEvaluator = {
-  fromResponseCheck(
-    checkName: string,
-    predicate: (response: string, expectedOutput?: string) => boolean,
-  ): LocalEvaluator {
-    return new LocalEvaluator(
-      [
-        (item) => {
-          const ok = predicate(item.response, item.expectedOutput);
-          return {
-            checkName,
-            passed: ok,
-            reason: ok ? "Passed" : "Failed",
-          };
-        },
-      ],
-      checkName,
-    );
-  },
-
-  fromItemCheck(
+  create(
     checkName: string,
     predicate: (item: EvalItem) => boolean | EvalCheckResult,
   ): LocalEvaluator {
@@ -532,7 +513,7 @@ export const FunctionEvaluator = {
   },
 } as const;
 
-export interface EvaluateAgentOptions {
+export interface EvaluateOptions {
   readonly evalName?: string;
   readonly repetitions?: number;
   readonly expectedOutputs?: readonly string[];
@@ -544,13 +525,13 @@ export interface EvaluateAgentOptions {
 
 /**
  * Runs an `AIAgent` across `queries` (supporting `repetitions` and shared multi-evaluator
- * execution) and evaluates the resulting `EvalItem`s, matching `.NET` `AgentEvaluationExtensions`.
+ * execution) and evaluates the resulting `EvalItem`s, matching `.NET` `AgentEvaluationExtensions.EvaluateAsync`.
  */
-export async function evaluateAgent(
+export async function evaluate(
   agent: AIAgent,
   queries: readonly string[],
   evaluators: IAgentEvaluator | readonly IAgentEvaluator[],
-  options?: EvaluateAgentOptions,
+  options?: EvaluateOptions,
 ): Promise<readonly AgentEvaluationResults[]> {
   const evaluatorList = Array.isArray(evaluators) ? evaluators : [evaluators as IAgentEvaluator];
   const repetitions = options?.repetitions ?? 1;
@@ -597,4 +578,30 @@ export async function evaluateAgent(
     allResults.push(await evaluator.evaluate(evalItems, evalName, { signal: options?.signal }));
   }
   return allResults;
+}
+
+declare module "@rogerbarreto/agents-ai-abstractions" {
+  interface AIAgent {
+    evaluate(
+      queries: readonly string[],
+      evaluators: IAgentEvaluator | readonly IAgentEvaluator[],
+      options?: EvaluateOptions,
+    ): Promise<readonly AgentEvaluationResults[]>;
+  }
+}
+
+if (!Object.hasOwn(AIAgent.prototype, "evaluate")) {
+  Object.defineProperty(AIAgent.prototype, "evaluate", {
+    value: function evaluateMethod(
+      this: AIAgent,
+      queries: readonly string[],
+      evaluators: IAgentEvaluator | readonly IAgentEvaluator[],
+      options?: EvaluateOptions,
+    ): Promise<readonly AgentEvaluationResults[]> {
+      return evaluate(this, queries, evaluators, options);
+    },
+    configurable: true,
+    writable: true,
+    enumerable: false,
+  });
 }

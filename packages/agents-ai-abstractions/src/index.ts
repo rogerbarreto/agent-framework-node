@@ -15,12 +15,13 @@ export {
   toAgentResponseAsync,
 } from "./agent.js";
 export {
-  fromLanguageModel,
+  asChatClient,
+  asLanguageModel,
   isLanguageModelV4,
   LanguageModelChatClient,
-  toLanguageModel,
 } from "./ai-sdk-bridge.js";
 export {
+  asBuilder,
   type ChatClient,
   ChatClientBuilder,
   ChatClientMetadata,
@@ -75,11 +76,11 @@ export {
   MessageAIContextProvider,
 } from "./context-providers.js";
 export {
+  asEmbeddingGenerator,
   type Embedding,
   type EmbeddingGenerationOptions,
   type EmbeddingGenerator,
   EmbeddingGeneratorMetadata,
-  fromEmbeddingModel,
   type GeneratedEmbeddings,
   isEmbeddingModelV4,
   LanguageModelEmbeddingGenerator,

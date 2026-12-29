@@ -47,15 +47,15 @@ This document defines the exact implementation sequence from **Phase 0** through
 - **Target Files:** `src/chat-client.ts`, `src/ai-sdk-bridge.ts`.
 - **Deliverables:**
   - `ChatClient` (`getResponse`, `getStreamingResponse`, `getService`), `DelegatingChatClient`, and `ChatClientBuilder` (`use(...)` middleware pipeline builder).
-  - `fromLanguageModel(model)` and `isLanguageModel(value)` bridging `@ai-sdk/provider` (`LanguageModelV3` / `LanguageModelV4`) `doGenerate` and `doStream` into `ChatClient`.
+  - `asChatClient(model)` and `isLanguageModel(value)` bridging `@ai-sdk/provider` (`LanguageModelV3` / `LanguageModelV4`) `doGenerate` and `doStream` into `ChatClient`.
 - **Edge Cases to Test:** Mapping assistant tool-call turns and `tool` role `FunctionResultContent` messages cleanly into `@ai-sdk/provider` prompt arrays; forwarding `AbortSignal`; streaming incremental text, reasoning, and tool-call chunks into `ChatResponseUpdate`.
 
 ### Step 1.4: Embeddings, Bidirectional `@ai-sdk/provider` Export, and Multimodal Chunks
 
 - **Target Files:** `src/embeddings.ts`, `src/ai-sdk-bridge.ts`.
 - **Deliverables:**
-  - `EmbeddingGenerator<TValue>` + `fromEmbeddingModel(model)` supporting `EmbeddingModelV3` / `EmbeddingModelV4`.
-  - `toLanguageModel(agentOrClient)` exposing any `AIAgent` or `ChatClient` as a `@ai-sdk/provider` `LanguageModelV4` so existing Vercel AI UI apps can call Agent Framework agents directly.
+  - `EmbeddingGenerator<TValue>` + `asEmbeddingGenerator(model)` supporting `EmbeddingModelV3` / `EmbeddingModelV4`.
+  - `asLanguageModel(chatClient)` exposing any `ChatClient` (or `asChatClient(agent)`) as a `@ai-sdk/provider` `LanguageModelV4` so existing Vercel AI UI apps can call Agent Framework agents directly.
   - Multimodal `DataContent` / `UriContent` mapping for images, PDFs, and audio parts.
 
 ### Step 1.5: `AgentSession`, `AgentSessionStateBag`, and `AgentSessionStore`
@@ -83,7 +83,7 @@ This document defines the exact implementation sequence from **Phase 0** through
 - **`.NET` References:** `AIAgentStructuredOutput.cs`, `ProviderSessionState{TState}.cs`, ADR-0029.
 - **Target Files:** `src/structured-output.ts`, `src/session.ts`.
 - **Deliverables:**
-  - `agent.runStructured<T>(messages, schema, options)` setting JSON Schema response format on `ChatOptions`, parsing the assistant JSON output, and validating it via `StandardSchemaV1`.
+  - `agent.run<T>(messages, schema, options)` setting JSON Schema response format on `ChatOptions`, parsing the assistant JSON output, and validating it via `StandardSchemaV1`.
   - `ProviderSessionState<TState>` helper binding typed state initialization and serialization to `session.stateBag`.
 
 ### Step 1.8: Cross-Language Feature-Usage Telemetry and OpenTelemetry Constants
@@ -145,7 +145,7 @@ This document defines the exact implementation sequence from **Phase 0** through
 ### Step 2.8: Local Evaluation (`Evaluation/*`)
 
 - **`.NET` References:** `dotnet/src/Microsoft.Agents.AI/Evaluation/*.cs` (`15` files).
-- **Deliverables:** `IAgentEvaluator`, `LocalEvaluator`, `FunctionEvaluator`, `EvalChecks` (keyword, tool-call match, rubric LLM judge), and batch `evaluateAgent(...)` runner.
+- **Deliverables:** `IAgentEvaluator`, `LocalEvaluator`, `FunctionEvaluator`, `EvalChecks` (keyword, tool-call match, rubric LLM judge), and batch `evaluate(...)` / `agent.evaluate(...)` runner.
 
 ---
 

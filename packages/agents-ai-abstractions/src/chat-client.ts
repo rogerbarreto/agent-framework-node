@@ -158,3 +158,7 @@ export class ChatClientBuilder {
     return current;
   }
 }
+
+export function asBuilder(innerClient: ChatClient): ChatClientBuilder {
+  return new ChatClientBuilder(innerClient);
+}

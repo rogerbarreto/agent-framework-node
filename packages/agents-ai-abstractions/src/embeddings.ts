@@ -105,6 +105,15 @@ export class LanguageModelEmbeddingGenerator implements EmbeddingGenerator<strin
   }
 }
 
-export function fromEmbeddingModel(model: EmbeddingModelV4): LanguageModelEmbeddingGenerator {
-  return new LanguageModelEmbeddingGenerator(model);
+export function asEmbeddingGenerator(source: EmbeddingModelV4): LanguageModelEmbeddingGenerator;
+export function asEmbeddingGenerator<TInput = string, TVector = number[]>(
+  source: EmbeddingGenerator<TInput, TVector>,
+): EmbeddingGenerator<TInput, TVector>;
+export function asEmbeddingGenerator<TInput = string, TVector = number[]>(
+  source: EmbeddingModelV4 | EmbeddingGenerator<TInput, TVector>,
+): EmbeddingGenerator<TInput, TVector> | LanguageModelEmbeddingGenerator {
+  if (isEmbeddingModelV4(source)) {
+    return new LanguageModelEmbeddingGenerator(source);
+  }
+  return source;
 }

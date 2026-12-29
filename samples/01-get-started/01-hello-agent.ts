@@ -1,6 +1,7 @@
-import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+import OpenAI from "openai";
+import "@rogerbarreto/agents-ai-openai";
 
-const agent = createOpenAIAgent({
+const agent = new OpenAI().asAIAgent({
   model: process.env.OPENAI_MODEL ?? "gpt-5.4-mini",
   instructions: "You are an upbeat assistant that writes beautifully.",
 });

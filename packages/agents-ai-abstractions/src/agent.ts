@@ -140,7 +140,7 @@ export class AgentResponse {
 }
 
 /**
- * Strongly-typed structured response returned by `AIAgent.runStructured`,
+ * Strongly-typed structured response returned by `AIAgent.run(messages, schema, options)`,
  * matching `.NET` `AgentResponse<T>` including `isWrappedInObject` unwrapping.
  */
 export class StructuredAgentResponse<T> extends AgentResponse {
@@ -290,6 +290,33 @@ export async function toAgentResponseAsync(
   return assembleUpdatesIntoResponse(collected);
 }
 
+function isChatMessageInput(
+  value: unknown,
+): value is string | ChatMessage | readonly ChatMessage[] {
+  if (typeof value === "string" || Array.isArray(value)) {
+    return true;
+  }
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "role" in value &&
+    "contents" in value &&
+    Array.isArray((value as { contents: unknown }).contents)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isStructuredSpecOrSchema(
+  value: unknown,
+): value is AnyStandardSchema | StructuredOutputSpec<unknown> {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  return "~standard" in value || "jsonSchema" in value || "schema" in value;
+}
+
 const currentRunContextStorage = new AsyncLocalStorage<AgentRunContext>();
 
 /**
@@ -361,18 +388,82 @@ export abstract class AIAgent {
     options?: { signal?: AbortSignal },
   ): Promise<AgentSession>;
 
-  public async run(
-    messages: string | ChatMessage | readonly ChatMessage[] = [],
+  public run(options?: AgentRunOptions): Promise<AgentResponse>;
+  public run(
+    messages: string | ChatMessage | readonly ChatMessage[],
     options?: AgentRunOptions,
-  ): Promise<AgentResponse> {
-    const normalized = normalizeChatMessages(messages);
+  ): Promise<AgentResponse>;
+  public run<TSchema extends AnyStandardSchema>(
+    messages: string | ChatMessage | readonly ChatMessage[],
+    schema: TSchema,
+    options?: AgentRunOptions,
+  ): Promise<StructuredAgentResponse<StandardSchemaV1.InferOutput<TSchema>>>;
+  public run<T>(
+    messages: string | ChatMessage | readonly ChatMessage[],
+    spec: StructuredOutputSpec<T>,
+    options?: AgentRunOptions,
+  ): Promise<StructuredAgentResponse<T>>;
+  public async run<T = unknown>(
+    messagesOrOptions: string | ChatMessage | readonly ChatMessage[] | AgentRunOptions = [],
+    optionsOrSchema?: AgentRunOptions | AnyStandardSchema<unknown, T> | StructuredOutputSpec<T>,
+    maybeOptions?: AgentRunOptions,
+  ): Promise<AgentResponse | StructuredAgentResponse<T>> {
+    if (!isChatMessageInput(messagesOrOptions)) {
+      const opts = messagesOrOptions as AgentRunOptions | undefined;
+      const runContext: AgentRunContext = {
+        agent: this,
+        session: opts?.session,
+        requestMessages: [],
+        options: opts,
+      };
+      return await AIAgent.runWithContext(runContext, () => this.runCore([], opts));
+    }
+
+    const normalized = normalizeChatMessages(messagesOrOptions);
+
+    if (isStructuredSpecOrSchema(optionsOrSchema)) {
+      const spec = normalizeStructuredOutputSpec(
+        optionsOrSchema as AnyStandardSchema<unknown, T> | StructuredOutputSpec<T>,
+      );
+      const rawSchema = resolveStructuredJsonSchema(spec);
+      const { responseFormat, isWrappedInObject } = wrapNonObjectSchema({
+        schema: rawSchema,
+        schemaName: spec.schemaName,
+        schemaDescription: spec.schemaDescription,
+      });
+
+      const clonedOptions: AgentRunOptions = {
+        ...cloneAgentRunOptions(maybeOptions),
+        responseFormat,
+        chatOptions: {
+          ...maybeOptions?.chatOptions,
+          responseFormat,
+        },
+      };
+
+      const runContext: AgentRunContext = {
+        agent: this,
+        session: clonedOptions.session,
+        requestMessages: normalized,
+        options: clonedOptions,
+      };
+      const baseResponse = await AIAgent.runWithContext(runContext, () =>
+        this.runCore(normalized, clonedOptions),
+      );
+      const parsedJson = parseFirstTopLevelJson(baseResponse.text);
+      const unwrapped = unwrapResponseValue(parsedJson, isWrappedInObject);
+      const validated = await validateStructuredValue<T>(unwrapped, spec);
+      return new StructuredAgentResponse<T>(baseResponse, validated, isWrappedInObject);
+    }
+
+    const opts = optionsOrSchema as AgentRunOptions | undefined;
     const runContext: AgentRunContext = {
       agent: this,
-      session: options?.session,
+      session: opts?.session,
       requestMessages: normalized,
-      options,
+      options: opts,
     };
-    return await AIAgent.runWithContext(runContext, () => this.runCore(normalized, options));
+    return await AIAgent.runWithContext(runContext, () => this.runCore(normalized, opts));
   }
 
   protected abstract runCore(
@@ -380,54 +471,19 @@ export abstract class AIAgent {
     options?: AgentRunOptions,
   ): Promise<AgentResponse>;
 
-  /**
-   * Runs the agent and parses + validates its JSON output into `T`, automatically wrapping
-   * primitive, array, or enum JSON schemas inside `{ "data": ... }` just like `.NET` `AIAgent.RunAsync<T>`.
-   */
-  public async runStructured<TSchema extends AnyStandardSchema>(
+  public runStream(options?: AgentRunOptions): AsyncIterable<AgentResponseUpdate>;
+  public runStream(
     messages: string | ChatMessage | readonly ChatMessage[],
-    schema: TSchema,
     options?: AgentRunOptions,
-  ): Promise<StructuredAgentResponse<StandardSchemaV1.InferOutput<TSchema>>>;
-  public async runStructured<T>(
-    messages: string | ChatMessage | readonly ChatMessage[],
-    spec: StructuredOutputSpec<T>,
-    options?: AgentRunOptions,
-  ): Promise<StructuredAgentResponse<T>>;
-  public async runStructured<T>(
-    messages: string | ChatMessage | readonly ChatMessage[],
-    schemaOrSpec: AnyStandardSchema<unknown, T> | StructuredOutputSpec<T>,
-    options?: AgentRunOptions,
-  ): Promise<StructuredAgentResponse<T>> {
-    const spec = normalizeStructuredOutputSpec(schemaOrSpec);
-    const rawSchema = resolveStructuredJsonSchema(spec);
-    const { responseFormat, isWrappedInObject } = wrapNonObjectSchema({
-      schema: rawSchema,
-      schemaName: spec.schemaName,
-      schemaDescription: spec.schemaDescription,
-    });
-
-    const clonedOptions: AgentRunOptions = {
-      ...cloneAgentRunOptions(options),
-      responseFormat,
-      chatOptions: {
-        ...options?.chatOptions,
-        responseFormat,
-      },
-    };
-
-    const baseResponse = await this.run(messages, clonedOptions);
-    const parsedJson = parseFirstTopLevelJson(baseResponse.text);
-    const unwrapped = unwrapResponseValue(parsedJson, isWrappedInObject);
-    const validated = await validateStructuredValue<T>(unwrapped, spec);
-    return new StructuredAgentResponse<T>(baseResponse, validated, isWrappedInObject);
-  }
-
+  ): AsyncIterable<AgentResponseUpdate>;
   public async *runStream(
-    messages: string | ChatMessage | readonly ChatMessage[] = [],
-    options?: AgentRunOptions,
+    messagesOrOptions: string | ChatMessage | readonly ChatMessage[] | AgentRunOptions = [],
+    maybeOptions?: AgentRunOptions,
   ): AsyncIterable<AgentResponseUpdate> {
-    const normalized = normalizeChatMessages(messages);
+    const hasMessages = isChatMessageInput(messagesOrOptions);
+    const normalized = hasMessages ? normalizeChatMessages(messagesOrOptions) : [];
+    const options = hasMessages ? maybeOptions : (messagesOrOptions as AgentRunOptions | undefined);
+
     const runContext: AgentRunContext = {
       agent: this,
       session: options?.session,

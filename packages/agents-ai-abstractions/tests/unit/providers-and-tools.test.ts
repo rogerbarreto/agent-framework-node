@@ -137,7 +137,7 @@ describe("AIContextProvider, MessageAIContextProvider, ChatHistoryProvider, and 
     const session = new DummySession();
     const msgProvider = new CustomMessageProvider();
 
-    const directMessages = await msgProvider.invokingMessages({
+    const directMessages = await msgProvider.invoking({
       agent,
       session,
       requestMessages: [createTextMessage("user", "External")],

@@ -539,8 +539,14 @@ export class LanguageModelChatClient implements ChatClient {
   }
 }
 
-export function fromLanguageModel(model: LanguageModelV4): LanguageModelChatClient {
-  return new LanguageModelChatClient(model);
+export function asChatClient(source: LanguageModelV4): LanguageModelChatClient;
+export function asChatClient(source: ChatClient): ChatClient;
+export function asChatClient(source: LanguageModelV4 | ChatClient): ChatClient;
+export function asChatClient(source: LanguageModelV4 | ChatClient): ChatClient {
+  if (isLanguageModelV4(source)) {
+    return new LanguageModelChatClient(source);
+  }
+  return source;
 }
 
 function fromLanguageModelPrompt(prompt: LanguageModelV4Prompt): {
@@ -650,7 +656,7 @@ function mapToV4Usage(usage?: UsageDetails): LanguageModelV4Usage {
  * Exposes any Agent Framework `ChatClient` as a standard `@ai-sdk/provider` `LanguageModelV4`
  * so existing Vercel AI SDK UI / ecosystem consumers can call Agent Framework clients or agents directly.
  */
-export function toLanguageModel(
+export function asLanguageModel(
   client: ChatClient,
   options?: { provider?: string; modelId?: string },
 ): LanguageModelV4 {

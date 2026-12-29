@@ -28,20 +28,46 @@ import type {
   ResponseIncludable,
   ResponseInputItem,
   ResponseStreamEvent,
-} from "openai/resources/responses/responses.js";
+} from "openai/resources/responses/responses";
 import { buildOpenAIRequestHeaders, OPENAI_FEATURE_INDEX } from "./user-agent-policy.js";
+
+export interface OpenAIResponsesResourceLike {
+  create(
+    body: ResponseCreateParamsNonStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<Response>;
+  create(
+    body: ResponseCreateParamsStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<AsyncIterable<ResponseStreamEvent>>;
+}
 
 export interface OpenAIResponsesLike {
   readonly baseURL?: string;
-  readonly responses: {
-    create(
-      body: ResponseCreateParamsNonStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<Response>;
-    create(
-      body: ResponseCreateParamsStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<AsyncIterable<ResponseStreamEvent>>;
+  readonly responses: OpenAIResponsesResourceLike;
+}
+
+function readInternalClientBaseUrl(resource: unknown): string | undefined {
+  if (typeof resource === "object" && resource !== null && "_client" in resource) {
+    const inner = (resource as { _client?: { baseURL?: string } })._client;
+    return inner?.baseURL;
+  }
+  return undefined;
+}
+
+function normalizeResponsesTarget(
+  target: OpenAI | OpenAIResponsesLike | OpenAIResponsesResourceLike,
+): { responses: OpenAIResponsesResourceLike; baseURL?: string } {
+  if ("responses" in target && target.responses) {
+    return {
+      responses: target.responses,
+      baseURL: target.baseURL ?? readInternalClientBaseUrl(target.responses),
+    };
+  }
+  const resource = target as OpenAIResponsesResourceLike;
+  return {
+    responses: resource,
+    baseURL: readInternalClientBaseUrl(resource),
   };
 }
 
@@ -214,20 +240,26 @@ function toResponsesTools(chatOptions?: ChatOptions): FunctionTool[] | undefined
  * `reasoning.encrypted_content` preservation (matching `.NET` `OpenAIResponseClientExtensions`).
  */
 export class OpenAIResponsesChatClient implements ChatClient {
-  public readonly client: OpenAIResponsesLike;
+  public readonly responses: OpenAIResponsesResourceLike;
+  public readonly baseURL?: string;
   public readonly defaultModelId?: string;
   public readonly disableStoredOutput: boolean;
   public readonly disableReasoningEncryptedContent: boolean;
   private readonly metadata: ChatClientMetadata;
 
-  public constructor(client: OpenAI | OpenAIResponsesLike, options?: OpenAIResponsesClientOptions) {
-    this.client = client as OpenAIResponsesLike;
+  public constructor(
+    clientOrResponses: OpenAI | OpenAIResponsesLike | OpenAIResponsesResourceLike,
+    options?: OpenAIResponsesClientOptions,
+  ) {
+    const resolved = normalizeResponsesTarget(clientOrResponses);
+    this.responses = resolved.responses;
+    this.baseURL = resolved.baseURL;
     this.defaultModelId = options?.defaultModelId;
     this.disableStoredOutput = options?.disableStoredOutput ?? false;
     this.disableReasoningEncryptedContent = options?.disableReasoningEncryptedContent ?? false;
     this.metadata = new ChatClientMetadata({
       providerName: "openai",
-      providerUri: this.client.baseURL,
+      providerUri: this.baseURL,
       defaultModelId: options?.defaultModelId,
     });
   }
@@ -308,8 +340,8 @@ export class OpenAIResponsesChatClient implements ChatClient {
       stream: false,
     };
 
-    const headers = buildOpenAIRequestHeaders(this.client.baseURL);
-    const response = await this.client.responses.create(params, {
+    const headers = buildOpenAIRequestHeaders(this.baseURL);
+    const response = await this.responses.create(params, {
       signal: options?.signal,
       ...(headers ? { headers } : {}),
     });
@@ -386,8 +418,8 @@ export class OpenAIResponsesChatClient implements ChatClient {
       stream: true,
     };
 
-    const headers = buildOpenAIRequestHeaders(this.client.baseURL);
-    const stream = await this.client.responses.create(params, {
+    const headers = buildOpenAIRequestHeaders(this.baseURL);
+    const stream = await this.responses.create(params, {
       signal: options?.signal,
       ...(headers ? { headers } : {}),
     });
@@ -477,11 +509,11 @@ export class OpenAIResponsesChatClient implements ChatClient {
  * matching `.NET` `OpenAIResponseClientExtensions.AsIChatClientWithStoredOutputDisabled`.
  */
 export function asChatClientWithStoredOutputDisabled(
-  client: OpenAI | OpenAIResponsesLike,
+  clientOrResponses: OpenAI | OpenAIResponsesLike | OpenAIResponsesResourceLike,
   model?: string,
   includeReasoningEncryptedContent = true,
 ): OpenAIResponsesChatClient {
-  return new OpenAIResponsesChatClient(client, {
+  return new OpenAIResponsesChatClient(clientOrResponses, {
     defaultModelId: model,
     disableStoredOutput: true,
     disableReasoningEncryptedContent: !includeReasoningEncryptedContent,

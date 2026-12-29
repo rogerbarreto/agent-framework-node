@@ -12,8 +12,11 @@ import {
   AgentSession,
   AgentSessionStateBag,
   AIAgent,
+  asChatClient,
   asChatResponse,
   asChatResponseUpdates,
+  asEmbeddingGenerator,
+  asLanguageModel,
   ChatClientBuilder,
   ChatClientMetadata,
   type ChatMessage,
@@ -24,8 +27,6 @@ import {
   EmbeddingGeneratorMetadata,
   FEATURE_MASK_DISABLED_ENV_VAR,
   FeatureUsage,
-  fromEmbeddingModel,
-  fromLanguageModel,
   isEmbeddingModelV4,
   isLanguageModelV4,
   type JsonObject,
@@ -35,7 +36,6 @@ import {
   type ServiceToken,
   toAgentResponse,
   toAgentResponseAsync,
-  toLanguageModel,
   USER_AGENT_DISABLED_ENV_VAR,
 } from "../../src/index.js";
 
@@ -162,18 +162,18 @@ describe("AIAgent, structured output, @ai-sdk/provider bridges, embeddings, and 
     expect(delegated.description).toBe("Test echo agent");
   });
 
-  it("supports runStructured for both object schemas and primitive schemas with { data } wrapping", async () => {
+  it("supports agent.run with structured schemas for both objects and primitives with { data } wrapping", async () => {
     // Arrange
     const agent = new EchoTestAgent();
 
     // Act 1: Object schema (not wrapped)
-    const cityRes = await agent.runStructured(
+    const cityRes = await agent.run(
       '{"name":"Paris","population":2100000}',
       z.object({ name: z.string(), population: z.number() }),
     );
 
     // Act 2: Primitive number schema (wrapped in { data: number })
-    const sumRes = await agent.runStructured('{"data":42}', z.number());
+    const sumRes = await agent.run('{"data":42}', z.number());
 
     // Assert
     expect(cityRes.isWrappedInObject).toBe(false);
@@ -190,14 +190,16 @@ describe("AIAgent, structured output, @ai-sdk/provider bridges, embeddings, and 
     expect(() => parseFirstTopLevelJson("   ")).toThrow(/did not contain JSON/);
 
     // Explicit jsonSchema without StandardSchema validator
-    const rawSpecRes = await agent.runStructured<{ ok: boolean }>('{"ok":true}', {
+    const rawSpecRes = await agent.run<{ ok: boolean }>('{"ok":true}', {
       jsonSchema: { type: "object", properties: { ok: { type: "boolean" } } },
       schemaName: "RawSpec",
       schemaDescription: "Raw JSON schema test",
     });
     expect(rawSpecRes.result).toEqual({ ok: true });
-    await expect(agent.runStructured("{}", {})).rejects.toThrow(/Structured output requires/);
-    await expect(agent.runStructured('{"data":"wrong"}', z.number())).rejects.toThrow(
+    await expect(agent.run("{}", { jsonSchema: undefined, schemaName: "Missing" })).rejects.toThrow(
+      /Structured output requires/,
+    );
+    await expect(agent.run('{"data":"wrong"}', z.number())).rejects.toThrow(
       /Structured output failed schema validation/,
     );
   });
@@ -253,13 +255,13 @@ describe("AIAgent, structured output, @ai-sdk/provider bridges, embeddings, and 
     expect(isLanguageModelV4(null)).toBe(false);
 
     class PassMiddleware extends DelegatingChatClient {
-      public constructor(inner: ReturnType<typeof fromLanguageModel>) {
+      public constructor(inner: ReturnType<typeof asChatClient>) {
         super(inner);
       }
     }
 
-    const client = new ChatClientBuilder(fromLanguageModel(mockModel))
-      .use((inner) => new PassMiddleware(inner as ReturnType<typeof fromLanguageModel>))
+    const client = new ChatClientBuilder(asChatClient(mockModel))
+      .use((inner) => new PassMiddleware(inner))
       .build();
 
     // Act: break after first chunk
@@ -269,8 +271,8 @@ describe("AIAgent, structured output, @ai-sdk/provider bridges, embeddings, and 
       break;
     }
 
-    // Act: expose client back as LanguageModelV4 via toLanguageModel
-    const exportedModel = toLanguageModel(client);
+    // Act: expose client back as LanguageModelV4 via asLanguageModel
+    const exportedModel = asLanguageModel(client);
     const gen = await exportedModel.doGenerate({
       prompt: [
         { role: "system", content: "Be concise" },
@@ -313,7 +315,7 @@ describe("AIAgent, structured output, @ai-sdk/provider bridges, embeddings, and 
     expect(isEmbeddingModelV4(null)).toBe(false);
     expect(isEmbeddingModelV4({})).toBe(false);
 
-    const generator = fromEmbeddingModel(embedModel);
+    const generator = asEmbeddingGenerator(embedModel);
     const embedded = await generator.generate(["hello", "typescript"], { dimensions: 2 });
 
     expect(embedded.embeddings).toHaveLength(2);

@@ -5,6 +5,7 @@ export {
   AIAgentBuilder,
   type AIAgentDecorator,
   AnonymousDelegatingAIAgent,
+  asBuilder,
 } from "./agent-builder.js";
 export { AIAgentChatClient, asChatClient } from "./ai-agent-chat-client.js";
 export {
@@ -70,9 +71,9 @@ export {
   EvalChecks,
   EvalItem,
   type EvalItemResult,
-  type EvaluateAgentOptions,
+  type EvaluateOptions,
   type ExpectedToolCall,
-  evaluateAgent,
+  evaluate,
   FunctionEvaluator,
   type IAgentEvaluator,
   LocalEvaluator,

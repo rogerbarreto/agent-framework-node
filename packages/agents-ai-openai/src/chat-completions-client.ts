@@ -29,22 +29,48 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionTool,
   ChatCompletionToolChoiceOption,
-} from "openai/resources/chat/completions/completions.js";
+} from "openai/resources/chat/completions/completions";
 import { buildOpenAIRequestHeaders, OPENAI_FEATURE_INDEX } from "./user-agent-policy.js";
+
+export interface OpenAIChatCompletionsResourceLike {
+  create(
+    body: ChatCompletionCreateParamsNonStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<ChatCompletion>;
+  create(
+    body: ChatCompletionCreateParamsStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<AsyncIterable<ChatCompletionChunk>>;
+}
 
 export interface OpenAIChatCompletionsLike {
   readonly baseURL?: string;
   readonly chat: {
-    readonly completions: {
-      create(
-        body: ChatCompletionCreateParamsNonStreaming,
-        options?: { signal?: AbortSignal; headers?: Record<string, string> },
-      ): PromiseLike<ChatCompletion>;
-      create(
-        body: ChatCompletionCreateParamsStreaming,
-        options?: { signal?: AbortSignal; headers?: Record<string, string> },
-      ): PromiseLike<AsyncIterable<ChatCompletionChunk>>;
+    readonly completions: OpenAIChatCompletionsResourceLike;
+  };
+}
+
+function readInternalClientBaseUrl(resource: unknown): string | undefined {
+  if (typeof resource === "object" && resource !== null && "_client" in resource) {
+    const inner = (resource as { _client?: { baseURL?: string } })._client;
+    return inner?.baseURL;
+  }
+  return undefined;
+}
+
+function normalizeCompletionsTarget(
+  target: OpenAI | OpenAIChatCompletionsLike | OpenAIChatCompletionsResourceLike,
+): { completions: OpenAIChatCompletionsResourceLike; baseURL?: string } {
+  if ("chat" in target && target.chat?.completions) {
+    return {
+      completions: target.chat.completions,
+      baseURL: target.baseURL ?? readInternalClientBaseUrl(target.chat.completions),
     };
+  }
+  const resource = target as OpenAIChatCompletionsResourceLike;
+  return {
+    completions: resource,
+    baseURL: readInternalClientBaseUrl(resource),
   };
 }
 
@@ -216,16 +242,22 @@ function toOpenAIToolChoice(chatOptions?: ChatOptions): ChatCompletionToolChoice
  * matching `.NET` `OpenAI.Chat.ChatClient` + `Microsoft.Agents.AI.OpenAI`.
  */
 export class OpenAIChatCompletionsClient implements ChatClient {
-  public readonly client: OpenAIChatCompletionsLike;
+  public readonly completions: OpenAIChatCompletionsResourceLike;
+  public readonly baseURL?: string;
   public readonly defaultModelId?: string;
   private readonly metadata: ChatClientMetadata;
 
-  public constructor(client: OpenAI | OpenAIChatCompletionsLike, defaultModelId?: string) {
-    this.client = client as OpenAIChatCompletionsLike;
+  public constructor(
+    clientOrCompletions: OpenAI | OpenAIChatCompletionsLike | OpenAIChatCompletionsResourceLike,
+    defaultModelId?: string,
+  ) {
+    const resolved = normalizeCompletionsTarget(clientOrCompletions);
+    this.completions = resolved.completions;
+    this.baseURL = resolved.baseURL;
     this.defaultModelId = defaultModelId;
     this.metadata = new ChatClientMetadata({
       providerName: "openai",
-      providerUri: this.client.baseURL,
+      providerUri: this.baseURL,
       defaultModelId,
     });
   }
@@ -299,8 +331,8 @@ export class OpenAIChatCompletionsClient implements ChatClient {
       stream: false,
     };
 
-    const headers = buildOpenAIRequestHeaders(this.client.baseURL);
-    const completion = await this.client.chat.completions.create(params, {
+    const headers = buildOpenAIRequestHeaders(this.baseURL);
+    const completion = await this.completions.create(params, {
       signal: options?.signal,
       ...(headers ? { headers } : {}),
     });
@@ -367,8 +399,8 @@ export class OpenAIChatCompletionsClient implements ChatClient {
       stream_options: { include_usage: true },
     };
 
-    const headers = buildOpenAIRequestHeaders(this.client.baseURL);
-    const stream = await this.client.chat.completions.create(params, {
+    const headers = buildOpenAIRequestHeaders(this.baseURL);
+    const stream = await this.completions.create(params, {
       signal: options?.signal,
       ...(headers ? { headers } : {}),
     });

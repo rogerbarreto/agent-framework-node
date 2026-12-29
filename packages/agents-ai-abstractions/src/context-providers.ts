@@ -159,9 +159,16 @@ export abstract class MessageAIContextProvider extends AIContextProvider {
     super(options);
   }
 
-  public async invokingMessages(
+  public override invoking(context: AIContextInvokingContext): Promise<AIContext>;
+  public override invoking(
     context: MessageAIContextInvokingContext,
-  ): Promise<readonly ChatMessage[]> {
+  ): Promise<readonly ChatMessage[]>;
+  public override async invoking(
+    context: AIContextInvokingContext | MessageAIContextInvokingContext,
+  ): Promise<AIContext | readonly ChatMessage[]> {
+    if ("aiContext" in context) {
+      return await super.invoking(context);
+    }
     const filteredContext: MessageAIContextInvokingContext = {
       agent: context.agent,
       session: context.session,

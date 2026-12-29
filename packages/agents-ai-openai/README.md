@@ -5,9 +5,10 @@ OpenAI and Azure OpenAI provider for Agent Framework on Node.js (`ChatCompletion
 ## Quickstart
 
 ```ts
-import { createOpenAIAgent } from "@rogerbarreto/agents-ai-openai";
+import OpenAI from "openai";
+import "@rogerbarreto/agents-ai-openai";
 
-const agent = createOpenAIAgent({
+const agent = new OpenAI().asAIAgent({
   model: "gpt-5.4-mini",
   instructions: "You are a concise assistant.",
 });

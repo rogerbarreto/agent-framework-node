@@ -4,7 +4,7 @@ import type {
   MessageCreateParamsNonStreaming as BetaMessageCreateParamsNonStreaming,
   MessageCreateParamsStreaming as BetaMessageCreateParamsStreaming,
   BetaRawMessageStreamEvent,
-} from "@anthropic-ai/sdk/resources/beta/messages/messages.js";
+} from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import type {
   ContentBlockParam,
   Message,
@@ -14,7 +14,7 @@ import type {
   RawMessageStreamEvent,
   Tool,
   ToolChoice,
-} from "@anthropic-ai/sdk/resources/messages/messages.js";
+} from "@anthropic-ai/sdk/resources/messages/messages";
 import {
   type AIContent,
   type ChatClient,
@@ -49,31 +49,43 @@ export const AnthropicDefaults = {
   betaDefaultMaxTokens: DEFAULT_ANTHROPIC_MAX_TOKENS,
 };
 
+export interface AnthropicMessagesResourceLike {
+  create(
+    body: MessageCreateParamsNonStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<Message>;
+  create(
+    body: MessageCreateParamsStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<AsyncIterable<RawMessageStreamEvent>>;
+}
+
 export interface AnthropicMessagesLike {
   readonly baseURL?: string;
-  readonly messages: {
-    create(
-      body: MessageCreateParamsNonStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<Message>;
-    create(
-      body: MessageCreateParamsStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<AsyncIterable<RawMessageStreamEvent>>;
-  };
+  readonly messages: AnthropicMessagesResourceLike;
+}
+
+export interface AnthropicBetaMessagesResourceLike {
+  create(
+    body: BetaMessageCreateParamsNonStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<BetaMessage>;
+  create(
+    body: BetaMessageCreateParamsStreaming,
+    options?: { signal?: AbortSignal; headers?: Record<string, string> },
+  ): PromiseLike<AsyncIterable<BetaRawMessageStreamEvent>>;
 }
 
 export interface AnthropicBetaMessagesLike {
-  readonly messages: {
-    create(
-      body: BetaMessageCreateParamsNonStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<BetaMessage>;
-    create(
-      body: BetaMessageCreateParamsStreaming,
-      options?: { signal?: AbortSignal; headers?: Record<string, string> },
-    ): PromiseLike<AsyncIterable<BetaRawMessageStreamEvent>>;
-  };
+  readonly messages: AnthropicBetaMessagesResourceLike;
+}
+
+function readInternalAnthropicBaseUrl(resource: unknown): string | undefined {
+  if (typeof resource === "object" && resource !== null && "_client" in resource) {
+    const inner = (resource as { _client?: { baseURL?: string } })._client;
+    return inner?.baseURL;
+  }
+  return undefined;
 }
 
 type SupportedImageMediaType = "image/jpeg" | "image/png" | "image/gif" | "image/webp";
@@ -339,21 +351,30 @@ export interface AnthropicChatClientOptions {
  * `AnthropicClientExtensions`.
  */
 export class AnthropicChatClient implements ChatClient {
-  public readonly client: AnthropicMessagesLike;
+  public readonly messages: AnthropicMessagesResourceLike;
+  public readonly baseURL?: string;
   public readonly defaultModelId?: string;
   public readonly defaultMaxTokens: number;
   private readonly metadata: ChatClientMetadata;
 
   public constructor(
-    client: Anthropic | AnthropicMessagesLike,
+    clientOrMessages: Anthropic | AnthropicMessagesLike | AnthropicMessagesResourceLike,
     options?: AnthropicChatClientOptions,
   ) {
-    this.client = client as AnthropicMessagesLike;
+    if ("messages" in clientOrMessages && clientOrMessages.messages) {
+      this.messages = clientOrMessages.messages;
+      this.baseURL =
+        clientOrMessages.baseURL ?? readInternalAnthropicBaseUrl(clientOrMessages.messages);
+    } else {
+      const resource = clientOrMessages as AnthropicMessagesResourceLike;
+      this.messages = resource;
+      this.baseURL = readInternalAnthropicBaseUrl(resource);
+    }
     this.defaultModelId = options?.defaultModelId;
     this.defaultMaxTokens = options?.defaultMaxTokens ?? AnthropicDefaults.defaultMaxTokens;
     this.metadata = new ChatClientMetadata({
       providerName: "anthropic",
-      providerUri: this.client.baseURL,
+      providerUri: this.baseURL,
       defaultModelId: options?.defaultModelId,
     });
   }
@@ -409,7 +430,7 @@ export class AnthropicChatClient implements ChatClient {
     FeatureUsage.markUsed(ANTHROPIC_FEATURE_INDEX);
     options?.signal?.throwIfAborted();
 
-    const message = await this.client.messages.create(
+    const message = await this.messages.create(
       {
         ...this.buildBaseParams(messages, options?.chatOptions),
         stream: false,
@@ -445,7 +466,7 @@ export class AnthropicChatClient implements ChatClient {
     FeatureUsage.markUsed(ANTHROPIC_FEATURE_INDEX);
     options?.signal?.throwIfAborted();
 
-    const stream = await this.client.messages.create(
+    const stream = await this.messages.create(
       {
         ...this.buildBaseParams(messages, options?.chatOptions),
         stream: true,
@@ -562,17 +583,23 @@ export interface AnthropicBetaChatClientOptions extends AnthropicChatClientOptio
  * `AnthropicBetaServiceExtensions`.
  */
 export class AnthropicBetaChatClient implements ChatClient {
-  public readonly betaService: AnthropicBetaMessagesLike;
+  public readonly betaMessages: AnthropicBetaMessagesResourceLike;
   public readonly defaultModelId?: string;
   public readonly defaultMaxTokens: number;
   public readonly betas?: readonly string[];
   private readonly innerAdapter: AnthropicChatClient;
 
   public constructor(
-    betaService: Anthropic["beta"] | AnthropicBetaMessagesLike,
+    betaOrMessages:
+      | Anthropic["beta"]
+      | AnthropicBetaMessagesLike
+      | AnthropicBetaMessagesResourceLike,
     options?: AnthropicBetaChatClientOptions,
   ) {
-    this.betaService = betaService as AnthropicBetaMessagesLike;
+    this.betaMessages =
+      "messages" in betaOrMessages && betaOrMessages.messages
+        ? betaOrMessages.messages
+        : (betaOrMessages as AnthropicBetaMessagesResourceLike);
     this.defaultModelId = options?.defaultModelId;
     this.defaultMaxTokens = options?.defaultMaxTokens ?? AnthropicDefaults.betaDefaultMaxTokens;
     this.betas = options?.betas ? [...options.betas] : undefined;
@@ -585,12 +612,9 @@ export class AnthropicBetaChatClient implements ChatClient {
         ) => {
           const withBetas = this.betas ? { ...body, betas: [...this.betas] } : body;
           if (body.stream) {
-            return this.betaService.messages.create(
-              withBetas as BetaMessageCreateParamsStreaming,
-              reqOpts,
-            );
+            return this.betaMessages.create(withBetas as BetaMessageCreateParamsStreaming, reqOpts);
           }
-          return this.betaService.messages.create(
+          return this.betaMessages.create(
             withBetas as BetaMessageCreateParamsNonStreaming,
             reqOpts,
           );
